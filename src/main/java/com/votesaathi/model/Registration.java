@@ -1,6 +1,8 @@
 package com.votesaathi.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -22,6 +24,13 @@ public class Registration {
     private Status status = Status.PENDING;
     private String epic;
     private Instant submittedAt;
+    @JdbcTypeCode(SqlTypes.LONGVARCHAR) @Column(length = 300_000)
+    private String photo;
+    @Column(length = 4000)
+    private String faceDescriptor;
+    /** Set when the application looks like someone already on the roll (duplicate detection). */
+    @Column(length = 300)
+    private String duplicateWarning;
 
     protected Registration() {}
 
@@ -35,6 +44,13 @@ public class Registration {
     public void setEmail(String email) { this.email = email; }
     public String getEmail() { return email; }
     public void reject() { this.status = Status.REJECTED; }
+    public void setPhoto(String photo, String faceDescriptor) { this.photo = photo; this.faceDescriptor = faceDescriptor; }
+    public String getPhoto() { return photo; }
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public String getFaceDescriptor() { return faceDescriptor; }
+    public boolean isFaceReady() { return faceDescriptor != null && !faceDescriptor.isBlank(); }
+    public void setDuplicateWarning(String w) { this.duplicateWarning = w; }
+    public String getDuplicateWarning() { return duplicateWarning; }
 
     public String getRef() { return ref; }
     public String getName() { return name; }

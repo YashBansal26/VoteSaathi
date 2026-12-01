@@ -14,4 +14,6 @@ public interface VoterElectionRepository extends JpaRepository<VoterElection, Lo
 
     @Query("select v.constituencyId, v.votedAt from VoterElection v where v.electionId = :e and v.votedAt >= :from")
     List<Object[]> votesSince(String e, Instant from);
+
+    List<VoterElection> findByElectionId(String electionId);
 }

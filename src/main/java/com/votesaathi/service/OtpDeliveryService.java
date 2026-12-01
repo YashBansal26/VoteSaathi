@@ -32,7 +32,7 @@ public class OtpDeliveryService {
     private final String mailHost, mailUser, mailPassword, mailFrom;
     private final int mailPort;
     private final boolean showDemoOtp;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    private HttpClient http; // created on first SMS, so nothing network-related starts in demo mode
     private JavaMailSenderImpl mail;
 
     public OtpDeliveryService(
@@ -107,6 +107,7 @@ public class OtpDeliveryService {
                 .header("authorization", fast2smsKey).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json)).build();
         }
+        synchronized (this) { if (http == null) http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build(); }
         HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString());
         if (r.statusCode() / 100 != 2) throw new IllegalStateException(smsProvider + " returned HTTP " + r.statusCode());
     }

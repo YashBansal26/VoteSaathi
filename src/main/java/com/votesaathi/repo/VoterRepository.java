@@ -18,4 +18,5 @@ public interface VoterRepository extends JpaRepository<Voter, String> {
     List<Voter> findByConstituencyIdAndBoothOrderByEpic(String acId, int booth);
     boolean existsByNameIgnoreCaseAndDob(String name, java.time.LocalDate dob);
     List<Voter> findBySimulatedFalseOrderByEpic();
+    long countBySimulatedFalse();
 }

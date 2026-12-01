@@ -1,0 +1,12 @@
+target/
+data/
+data-backup-*/
+.git/
+.idea/
+.vscode/
+*.log
+.env
+ml/
+docs/
+.github/
+README.md

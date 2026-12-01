@@ -1,0 +1,114 @@
+{
+  "model": "IsolationForest",
+  "version": "1.0.0",
+  "trained_at": "2026-12-01T18:27:07+00:00",
+  "data": {
+    "train_votes": 32754,
+    "test_votes": 34834,
+    "test_fraud_votes": 1059,
+    "test_fraud_rate": 0.0304,
+    "note": "Synthetic voting logs with labelled, injected fraud. Labels are not used for training."
+  },
+  "features": [
+    "hours_outside_day",
+    "reg_freshness",
+    "extra_on_device",
+    "burst_excess",
+    "age_over_85",
+    "otp_wrong",
+    "face_failed"
+  ],
+  "hyperparameter_search": [
+    {
+      "max_samples": 1024,
+      "max_features": 0.6,
+      "val_pr_auc": 0.7823
+    },
+    {
+      "max_samples": 1024,
+      "max_features": 1.0,
+      "val_pr_auc": 0.7573
+    },
+    {
+      "max_samples": 4096,
+      "max_features": 0.6,
+      "val_pr_auc": 0.8335
+    },
+    {
+      "max_samples": 4096,
+      "max_features": 1.0,
+      "val_pr_auc": 0.8195
+    },
+    {
+      "max_samples": 8192,
+      "max_features": 0.6,
+      "val_pr_auc": 0.8388
+    },
+    {
+      "max_samples": 8192,
+      "max_features": 1.0,
+      "val_pr_auc": 0.8389
+    }
+  ],
+  "chosen": {
+    "max_samples": 8192,
+    "max_features": 1.0,
+    "val_pr_auc": 0.8389
+  },
+  "threshold": 0.5114,
+  "test": {
+    "isolation_forest": {
+      "precision": 0.767,
+      "recall": 0.749,
+      "f1": 0.758,
+      "false_positive_rate": 0.0071,
+      "flagged": 1034,
+      "roc_auc": 0.991,
+      "pr_auc": 0.82
+    },
+    "rule_baseline": {
+      "precision": 0.426,
+      "recall": 0.879,
+      "f1": 0.574,
+      "false_positive_rate": 0.0372,
+      "flagged": 2186
+    }
+  },
+  "test_by_scenario": {
+    "booth_capture": {
+      "votes": 447,
+      "iforest_recall": 0.754,
+      "rules_recall": 1.0
+    },
+    "dead_voter": {
+      "votes": 76,
+      "iforest_recall": 0.908,
+      "rules_recall": 0.145
+    },
+    "ghost_registration": {
+      "votes": 180,
+      "iforest_recall": 1.0,
+      "rules_recall": 0.661
+    },
+    "impersonation": {
+      "votes": 64,
+      "iforest_recall": 1.0,
+      "rules_recall": 1.0
+    },
+    "night_stuffing": {
+      "votes": 175,
+      "iforest_recall": 0.777,
+      "rules_recall": 1.0
+    },
+    "normal": {
+      "votes": 33775,
+      "iforest_flagged_pct": 0.007,
+      "rules_flagged_pct": 0.037
+    },
+    "proxy_device": {
+      "votes": 117,
+      "iforest_recall": 0.06,
+      "rules_recall": 0.983
+    }
+  }
+}

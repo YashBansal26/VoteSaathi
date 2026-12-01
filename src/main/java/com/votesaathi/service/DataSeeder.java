@@ -38,10 +38,14 @@ public class DataSeeder implements CommandLineRunner {
     private final ElectionService elections;
     private final TranslationService translations;
     private final TransactionTemplate tx;
+    private final LedgerService ledger;
+    private final CandidateRegistry candidates;
 
     public DataSeeder(VoterRepository voters, VoterElectionRepository participation, BallotRepository ballots,
                       ReceiptRepository receipts, SettingRepository settings, AuditService audit, OfficerService officers,
-                      ElectionService elections, TranslationService translations, TransactionTemplate tx) {
+                      ElectionService elections, TranslationService translations, TransactionTemplate tx,
+                      LedgerService ledger, CandidateRegistry candidates) {
+        this.ledger = ledger; this.candidates = candidates;
         this.voters = voters; this.participation = participation; this.ballots = ballots; this.receipts = receipts;
         this.settings = settings; this.audit = audit; this.officers = officers; this.elections = elections; this.translations = translations; this.tx = tx;
     }
@@ -52,7 +56,9 @@ public class DataSeeder implements CommandLineRunner {
             if (voters.count() == 0) {
                 for (int i = 0; i < SAMPLE.length; i++) {
                     String[] v = SAMPLE[i];
-                    voters.save(new Voter(v[0], v[1], LocalDate.parse(v[2]), v[3], v[0].substring(0, 3), i % 2));
+                    Voter sample = new Voter(v[0], v[1], LocalDate.parse(v[2]), v[3], v[0].substring(0, 3), i % 2);
+                    sample.setSource("SEED");
+                    voters.save(sample);
                 }
                 audit.append("SETUP", "Electoral roll loaded with " + SAMPLE.length + " sample electors");
             }
@@ -60,6 +66,8 @@ public class DataSeeder implements CommandLineRunner {
             officers.seed();
             ElectionData.ELECTIONS.forEach(elections::schedule); // creates default schedules once
             translations.seed(); // built-in Hindi dictionary into the translation cache
+            ledger.backfill();   // first start with the vote ledger: earlier votes become blocks
+            candidates.apply();  // imported candidates onto the ballots
         });
     }
 

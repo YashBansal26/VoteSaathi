@@ -1,0 +1,106 @@
+{
+  "model": "GradientBoostingRegressor",
+  "version": "1.0.0",
+  "trained_at": "2026-12-01T18:21:37+00:00",
+  "data": "Lok Sabha 2019 and 2024 constituency-wise summary (Election Commission of India figures, via India Data Portal)",
+  "target": "turnout, percent of electors who voted",
+  "no_history": {
+    "split": "train 2019 (543 seats) -> test 2024 (542 seats)",
+    "model": {
+      "mae": 4.657,
+      "rmse": 5.8,
+      "r2": 0.664,
+      "n": 542
+    },
+    "baseline_national_mean_2019": {
+      "mae": 8.74,
+      "rmse": 10.085,
+      "r2": -0.015,
+      "n": 542
+    },
+    "baseline_state_mean_2019": {
+      "mae": 4.961,
+      "rmse": 6.391,
+      "r2": 0.593,
+      "n": 542
+    }
+  },
+  "with_history": {
+    "split": "5-fold cross-validation on 541 seats that exist in both 2019 and 2024",
+    "model": {
+      "mae": 1.994,
+      "rmse": 2.904,
+      "r2": 0.916,
+      "n": 541
+    },
+    "baseline_same_as_last_time": {
+      "mae": 3.035,
+      "rmse": 4.493,
+      "r2": 0.799,
+      "n": 541
+    },
+    "baseline_last_time_plus_national_swing": {
+      "mae": 2.849,
+      "rmse": 4.322,
+      "r2": 0.814,
+      "n": 541
+    }
+  },
+  "interval_80": {
+    "no_history": [
+      -6.25,
+      6.04
+    ],
+    "with_history": [
+      -2.78,
+      3.01
+    ]
+  },
+  "feature_importance_no_history": {
+    "women_share": 0.471,
+    "state": 0.292,
+    "log_electors": 0.099,
+    "electors_per_station": 0.098,
+    "candidates": 0.02,
+    "days_into_schedule": 0.018,
+    "category": 0.002
+  },
+  "states": [
+    "Andaman And Nicobar Islands",
+    "Andhra Pradesh",
+    "Arunachal Pradesh",
+    "Assam",
+    "Bihar",
+    "Chandigarh",
+    "Chhattisgarh",
+    "Delhi",
+    "Goa",
+    "Gujarat",
+    "Haryana",
+    "Himachal Pradesh",
+    "Jammu And Kashmir",
+    "Jharkhand",
+    "Karnataka",
+    "Kerala",
+    "Ladakh",
+    "Lakshadweep",
+    "Madhya Pradesh",
+    "Maharashtra",
+    "Manipur",
+    "Meghalaya",
+    "Mizoram",
+    "Nagaland",
+    "Odisha",
+    "Puducherry",
+    "Punjab",
+    "Rajasthan",
+    "Sikkim",
+    "Tamil Nadu",
+    "Telangana",
+    "The Dadra And Nagar Haveli And Daman And Diu",
+    "Tripura",
+    "Uttar Pradesh",
+    "Uttarakhand",
+    "West Bengal"
+  ]
+}

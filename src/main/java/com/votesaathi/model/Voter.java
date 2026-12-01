@@ -1,6 +1,8 @@
 package com.votesaathi.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -20,6 +22,17 @@ public class Voter {
     private boolean voted;
     private Instant votedAt;
     private boolean simulated;
+    /** When the voter was added to the roll (null for the original sample electors). */
+    private Instant registeredAt;
+    /** How the voter was added: SEED, REGISTRATION, IMPORT or SIMULATION. */
+    @Column(length = 16)
+    private String source;
+    /** Small registered photo (data URL), shown to officers. */
+    @JdbcTypeCode(SqlTypes.LONGVARCHAR) @Column(length = 300_000)
+    private String photo;
+    /** Face descriptor (128 numbers, comma-separated) computed in the browser from the registered photo. Never sent back out. */
+    @Column(length = 4000)
+    private String faceDescriptor;
 
     protected Voter() {}
 
@@ -31,6 +44,15 @@ public class Voter {
     public void setEmail(String email) { this.email = email; }
     public String getEmail() { return email; }
     public void setSimulated(boolean simulated) { this.simulated = simulated; }
+    public void setRegisteredAt(Instant at) { this.registeredAt = at; }
+    public Instant getRegisteredAt() { return registeredAt; }
+    public void setSource(String source) { this.source = source; }
+    public String getSource() { return source; }
+    public void setPhoto(String photo) { this.photo = photo; }
+    public String getPhoto() { return photo; }
+    public void setFaceDescriptor(String d) { this.faceDescriptor = d; }
+    public String getFaceDescriptor() { return faceDescriptor; }
+    public boolean hasFace() { return faceDescriptor != null && !faceDescriptor.isBlank(); }
 
     public String getEpic() { return epic; }
     public String getName() { return name; }

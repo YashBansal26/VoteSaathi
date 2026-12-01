@@ -23,11 +23,13 @@ public class OfficeService {
     private final RegistrationRepository regs;
     private final AuditService audit;
     private final ElectionService elections;
+    private final LedgerService ledger;
 
     public OfficeService(VoterRepository voters, VoterElectionRepository participation, BallotRepository ballots,
-                         ReceiptRepository receipts, RegistrationRepository regs, AuditService audit, ElectionService elections) {
+                         ReceiptRepository receipts, RegistrationRepository regs, AuditService audit, ElectionService elections,
+                         LedgerService ledger) {
         this.voters = voters; this.participation = participation; this.ballots = ballots; this.receipts = receipts;
-        this.regs = regs; this.audit = audit; this.elections = elections;
+        this.regs = regs; this.audit = audit; this.elections = elections; this.ledger = ledger;
     }
 
     public record Row(int serial, String name, String partyCode, String party, String symbol, long votes) {}
@@ -155,7 +157,7 @@ public class OfficeService {
         Election e = elections.get(electionId);
         elections.setClosedByOfficer(e, !open);
         audit.append(open ? "POLL_OPEN" : "POLL_CLOSE", e.name() + (open ? ": poll reopened" : ": poll closed with "
-            + participation.countByElectionId(e.id()) + " votes cast") + " by " + by);
+            + participation.countByElectionId(e.id()) + " votes cast; vote ledger head " + ledger.head().substring(0, 16)) + " by " + by);
     }
 
     @Transactional
@@ -189,13 +191,16 @@ public class OfficeService {
             do { epic = ac + (9_000_000 + r.nextInt(1_000_000)); } while (voters.existsById(epic));
             Voter v = new Voter(epic, "Simulated voter", LocalDate.of(1990, 1, 1), "0000000000", ac, k % 2);
             v.setSimulated(true);
+            v.setSource("SIMULATION");
             voters.save(v);
             // a busier morning and evening, like a real polling day
             double u = r.nextDouble();
             Instant at = from.plusSeconds((long) (span * (u < 0.5 ? Math.sqrt(u / 2) : 1 - Math.sqrt((1 - u) / 2))));
-            participation.save(new VoterElection(epic, e.id(), c.id(), at, true));
+            participation.save(new VoterElection(epic, e.id(), c.id(), at, true).via("TEST", null));
             ballots.save(new Ballot(e.id(), c.id(), pick));
-            receipts.save(new Receipt(Hashing.receiptCode(), e.id(), c.id(), at));
+            String code = Hashing.receiptCode();
+            receipts.save(new Receipt(code, e.id(), c.id(), at));
+            ledger.append(e.id(), c.id(), code, at, "TEST");
         }
         audit.append("SIMULATION", e.name() + ": " + n + " simulated votes added by " + by);
     }

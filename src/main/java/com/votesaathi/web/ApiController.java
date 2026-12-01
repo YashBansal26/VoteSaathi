@@ -30,10 +30,13 @@ public class ApiController {
     private final VoterRepository voters;
     private final VoterElectionRepository participation;
     private final CaptchaService captcha;
+    private final SourceHasher sources;
 
     public ApiController(VotingService voting, RegistrationService registration, OfficeService office, OfficerService officers,
                          AuditService audit, ElectionService elections, VoterInfoService voterInfo, ReceiptRepository receipts,
-                         VoterRepository voters, VoterElectionRepository participation, CaptchaService captcha) {
+                         VoterRepository voters, VoterElectionRepository participation, CaptchaService captcha,
+                         SourceHasher sources) {
+        this.sources = sources;
         this.voting = voting; this.registration = registration; this.office = office; this.officers = officers;
         this.audit = audit; this.elections = elections; this.voterInfo = voterInfo; this.receipts = receipts;
         this.voters = voters; this.participation = participation; this.captcha = captcha;
@@ -114,8 +117,8 @@ public class ApiController {
     public void voterLogout(@RequestHeader(value = VOTER, required = false) String t) { voting.endSession(t); }
 
     @PostMapping("/vote")
-    public VotingService.CastResult vote(@RequestBody CastRequest r) {
-        return voting.cast(r.voterToken(), r.electionId(), r.candidateIndex());
+    public VotingService.CastResult vote(@RequestBody CastRequest r, jakarta.servlet.http.HttpServletRequest req) {
+        return voting.cast(r.voterToken(), r.electionId(), r.candidateIndex(), sources.hash(req));
     }
 
     // ---------- receipts and audit ----------
@@ -147,13 +150,13 @@ public class ApiController {
 
     // ---------- registration ----------
     public record RegistrationRequest(String name, LocalDate dob, String gender, String mobile, String email, String constituencyId,
-                                      String address, boolean declaration, String captchaId, String captcha) {}
+                                      String address, boolean declaration, String captchaId, String captcha, String photo, double[] faceDescriptor) {}
 
     @PostMapping("/registrations")
     public Map<String, String> register(@RequestBody RegistrationRequest r) {
         captcha.check(r.captchaId(), r.captcha());
         return Map.of("ref", registration.submit(new RegistrationService.NewRegistration(
-            r.name(), r.dob(), r.gender(), r.mobile(), r.constituencyId(), r.address(), r.email(), r.declaration())));
+            r.name(), r.dob(), r.gender(), r.mobile(), r.constituencyId(), r.address(), r.email(), r.declaration(), r.photo(), r.faceDescriptor())));
     }
 
     @GetMapping("/registrations/{ref}")

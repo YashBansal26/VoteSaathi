@@ -145,10 +145,12 @@ async function renderVote(){
   $('#otp').focus();$('#otp').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'')};
   $('#back').onclick=()=>{vs={step:'login'};renderVote()};
   $('#f').onsubmit=async e=>{e.preventDefault();if($('#otp').value.length!==6)return fieldErr('otp','Enter all 6 digits.');fieldErr('otp');
-   try{const g=await api('/auth/verify',{body:{sessionId:vs.otp.sessionId,otp:$('#otp').value}});vs={step:'choose',token:g.voterToken,voter:g.voter,ballots:g.ballots};renderVote()}
+   try{const g=await api('/auth/verify',{body:{sessionId:vs.otp.sessionId,otp:$('#otp').value}});vs={step:g.face==='PENDING'?'face':'choose',token:g.voterToken,voter:g.voter,ballots:g.ballots,faceRequired:g.faceRequired};renderVote()}
    catch(x){if(x.status===410){vs={step:'login'};await renderVote()}showErr('#e',x)}};
+ }else if(vs.step==='face'){
+  return window.VSX&&VSX.renderFace?VSX.renderFace():(vs.step='choose',renderVote());
  }else if(vs.step==='choose'){
-  try{const s=await api('/voter/session');vs.ballots=s.ballots}catch(x){if(x.status===401){vs={step:'login'};return renderVote()}}
+  try{const s=await api('/voter/session');vs.ballots=s.ballots;if(s.face==='PENDING'){vs.step='face';return renderVote()}}catch(x){if(x.status===401){vs={step:'login'};return renderVote()}}
   V.innerHTML=`<section class="band"><div class="wrap">${steps(2)}${voterStrip(vs.voter)}<div class="sec"><h2>${t('Choose an election')}</h2><p class="note">${t('You can vote once in each open election. Your session ends after 15 minutes.')}</p>
   <div class="egrid">${vs.ballots.map(b=>`<article class="card ecard"><div class="ehead"><span class="etype">${esc(t(b.typeLabel))}</span>${b.voted?`<span class="pill open">✓ ${t('Voted')}</span>`:pill(b.status)}</div><h3>${esc(b.electionName)}</h3><p class="note">${esc(b.constituencyNumber)} · ${esc(b.constituencyName)}</p><p class="sched">${fmtT(b.start)} – ${fmtT(b.end)}</p>
    <div class="row">${b.status==='OPEN'&&!b.voted?`<button class="btn" data-go="${b.electionId}">${t('Open ballot')}</button>`:''}<a class="btn ghost sm" href="#candidates" data-ce="${b.electionId}" data-cc="${b.constituencyId}">${t('Know your candidates')}</a></div></article>`).join('')}</div>
@@ -211,8 +213,9 @@ async function renderCandidates(){
   <p class="${p.criminalCases?'cases warn':'cases ok'}">${p.criminalCases?'⚠ '+t('{n} pending criminal case(s)',{n:p.criminalCases}):'✓ '+t('No criminal cases declared')}</p>
   <details><summary>${t('Full affidavit summary')}</summary><dl class="facts"><div><dt>${t('Movable assets')}</dt><dd>${money(p.movableAssets)}</dd></div><div><dt>${t('Immovable assets')}</dt><dd>${money(p.immovableAssets)}</dd></div><div><dt>${t('Liabilities')}</dt><dd>${money(p.liabilities)}</dd></div><div><dt>${t('Criminal cases')}</dt><dd>${p.criminalCases?esc(p.casesDetail):t('None')}</dd></div></dl></details></article>`}).join('')}</div>
  <div class="sec card"><h2>${t('Compare candidates')}</h2><div class="scroll"><table class="stack"><thead><tr><th>${t('Candidate')}</th><th>${t('Party')}</th><th>${t('Age')}</th><th>${t('Education')}</th><th class="r">${t('Total assets')}</th><th class="r">${t('Liabilities')}</th><th class="r">${t('Criminal cases')}</th></tr></thead>
- <tbody>${real.map(k=>`<tr><td><b>${esc(k.name)}</b></td><td>${esc(t(k.party.name))}</td><td>${k.profile.age}</td><td>${esc(k.profile.education)}</td><td class="r">${money(k.profile.totalAssets)}</td><td class="r">${money(k.profile.liabilities)}</td><td class="r">${k.profile.criminalCases}</td></tr>`).join('')}</tbody></table></div><p class="note">${t('NOTA (None of the above) is also on every ballot.')}</p></div></div></section>`;
+ <tbody>${real.map(k=>`<tr><td><b>${esc(k.name)}</b></td><td>${esc(t(k.party.name))}</td><td>${k.profile.age}</td><td>${esc(k.profile.education)}</td><td class="r">${money(k.profile.totalAssets)}</td><td class="r">${money(k.profile.liabilities)}</td><td class="r">${k.profile.criminalCases}</td></tr>`).join('')}</tbody></table></div><p class="note">${t('NOTA (None of the above) is also on every ballot.')}</p></div><div class="sec card" id="xsum"></div></div></section>`;
  bindTabs('ce',id=>{sel.cands=id;sel.candC=null;renderCandidates()});
+ if(window.VSX&&VSX.candidateSummary)VSX.candidateSummary(sel.cands,c.id);
  $('#cc').onchange=e=>{sel.candC=e.target.value;renderCandidates()};
 }
 
@@ -260,17 +263,18 @@ async function renderRegister(){
   <label for="em">${t('Email (optional)')}</label><input id="em" type="email" maxlength="100" autocomplete="email" placeholder="name@example.com"><span class="hint">${t('OTPs go to your mobile, or to this email if SMS is not available.')}</span>
   <label for="cs">${t('Assembly constituency')}</label><select id="cs">${ACS.map(([id,n])=>`<option value="${id}">${n}</option>`).join('')}</select>
   <label for="ad">${t('Address')}</label><textarea id="ad" rows="2" maxlength="160" autocomplete="street-address"></textarea>
+  <div id="regphoto"></div>
   <label class="check"><input type="checkbox" id="dc"> ${t('I declare I am an Indian citizen and not registered in any other constituency.')}</label>
   ${capHTML('rg')}
   <p class="err" id="e" role="alert"></p><button class="btn" style="width:100%">${t('Submit application')}</button><p class="note" style="text-align:center">${t('Use made-up details. This is a prototype.')}</p></form></div></section>`;
- bindCap('rg');
+ bindCap('rg');if(window.VSX&&VSX.bindRegPhoto)VSX.bindRegPhoto();
  $('#mb').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'')};
  $('#db').oninput=e=>{$('#agehint').textContent=e.target.value?t('Age: {a} years',{a:age(e.target.value)}):''};
  const check=id=>{const el=$('#'+id);return fieldErr(id,REG_RULES[id](el.value,el))};
  Object.keys(REG_RULES).forEach(id=>{const el=$('#'+id);el.addEventListener(id==='dc'?'change':'blur',()=>check(id));el.addEventListener('input',()=>{if(el.getAttribute('aria-invalid')==='true')check(id)})});
  $('#f').onsubmit=async e=>{e.preventDefault();$('#e').textContent='';
   const bad=Object.keys(REG_RULES).filter(id=>!check(id));if(bad.length){$('#'+bad[0]).focus();return}
-  try{const r=await api('/registrations',{body:{name:$('#nm').value.trim(),dob:$('#db').value,gender:$('#gd').value,mobile:$('#mb').value,email:$('#em').value.trim(),constituencyId:$('#cs').value,address:$('#ad').value.trim(),declaration:$('#dc').checked,...capVal('rg')}});
+  try{const r=await api('/registrations',{body:{name:$('#nm').value.trim(),dob:$('#db').value,gender:$('#gd').value,mobile:$('#mb').value,email:$('#em').value.trim(),constituencyId:$('#cs').value,address:$('#ad').value.trim(),declaration:$('#dc').checked,...(window.VSX&&VSX.regPhoto?VSX.regPhoto():{}),...capVal('rg')}});
    $('#f').innerHTML=`<span class="badge">✓ ${t('Submitted')}</span><h2>${t('Application submitted')}</h2><p style="text-align:center">${t('Your reference number is')}</p><div class="receipt" style="text-align:center">${esc(r.ref)}</div><p class="note">${t('The returning officer approves applications from the Election office page. Then check the status here to get your EPIC number.')}</p><div class="row"><button type="button" class="btn" id="again">${t('Submit another')}</button></div>`;
    $('#sref').value=r.ref;$('#again').onclick=renderRegister;toast(t('Application submitted'));announce(t('Application submitted')+' '+r.ref)}catch(x){showErr('#e',x);loadCap('rg')}};
  $('#sf').onsubmit=async e=>{e.preventDefault();const o=$('#sres');try{const a=await api('/registrations/'+encodeURIComponent($('#sref').value.trim().toUpperCase()));
@@ -285,10 +289,12 @@ async function renderVerify(){
  <form class="card" id="f" novalidate><label for="rc" style="margin-top:0">${t('Receipt code')}</label><input id="rc" placeholder="XXXX-XXXX-XXXX" maxlength="14" style="text-transform:uppercase;letter-spacing:.08em"><p class="err" id="e" role="alert"></p><button class="btn">${t('Verify')}</button><p id="res" style="margin-top:12px" aria-live="polite"></p></form></div>
  <div class="sec card"><h2>${t('Public bulletin board')}</h2><p class="note">${t('{n} receipts published',{n:nf(b.total)})} · ${Object.entries(b.perElection).map(([n,c])=>`${esc(n)}: ${nf(c)}`).join(' · ')}</p>
  <div class="scroll"><table class="stack"><thead><tr><th>${t('Receipt')}</th><th>${t('Election')}</th><th>${t('Constituency')}</th><th>${t('Time')}</th></tr></thead><tbody>${b.latest.map(r=>`<tr><td><b>${esc(r.code)}</b></td><td>${esc(r.election)}</td><td>${esc(r.constituency)}</td><td>${fmtT(r.castAt)}</td></tr>`).join('')||`<tr><td colspan="4">${t('No votes cast yet.')}</td></tr>`}</tbody></table></div>
- <div class="row"><button class="btn ghost" id="ck">${t('Check audit chain integrity')}</button><span id="ckr" aria-live="polite"></span></div></div></div></section>`;
+ <div class="row"><button class="btn ghost" id="ck">${t('Check audit chain integrity')}</button><span id="ckr" aria-live="polite"></span></div></div>
+ <div class="sec card" id="xledger"></div></div></section>`;
+ if(window.VSX)VSX.ledger();
  $('#rc').oninput=e=>{let v=e.target.value.toUpperCase().replace(/[^0-9A-F]/g,'').slice(0,12);e.target.value=v.match(/.{1,4}/g)?.join('-')||''};
  $('#f').onsubmit=async e=>{e.preventDefault();$('#e').textContent='';$('#res').innerHTML='';if($('#rc').value.length!==14)return $('#e').textContent=t('A receipt code has 12 characters.');
-  try{const r=await api('/receipts/'+encodeURIComponent($('#rc').value));$('#res').innerHTML=`<span class="okt">✓ ${t('Found.')}</span> ${t('Your ballot was recorded in {c} at {t} and is included in the count.',{c:'<b>'+esc(r.election)+' · '+esc(r.constituency)+'</b>',t:fmtT(r.castAt)})}`}catch(x){showErr('#e',x)}};
+  try{const r=await api('/receipts/'+encodeURIComponent($('#rc').value));$('#res').innerHTML=`<span class="okt">✓ ${t('Found.')}</span> ${t('Your ballot was recorded in {c} at {t} and is included in the count.',{c:'<b>'+esc(r.election)+' · '+esc(r.constituency)+'</b>',t:fmtT(r.castAt)})}`;if(window.VSX)VSX.receiptBlock($('#rc').value,'#res')}catch(x){showErr('#e',x)}};
  $('#ck').onclick=chainCheck;
 }
 async function chainCheck(){const el=$('#ckr');el.textContent=t('Checking…');try{const r=await api('/audit/verify');
@@ -312,8 +318,10 @@ async function renderResults(){
  V.innerHTML=`<section class="band"><div class="wrap"><h1>${t('Results')}</h1>${tabs(sel.results,'re')}
  <div class="sec">${pill(e.status)}<h2 style="margin-top:10px">${esc(e.name)}: ${t(head)}</h2><p class="lede">${t(lede,{d:fmtT(e.start)})}</p></div>
  <div class="kpis"><div class="stat"><b>${nf(R.electors)}</b><span>${t('Electors on roll')}</span></div><div class="stat"><b>${nf(R.votesCast)}</b><span>${t('Votes cast')}</span></div><div class="stat"><b>${pc(R.votesCast,R.electors)}%</b><span>${t('Turnout')}</span></div></div>
+ <div class="card sec" id="xsum"></div><div class="sec" id="xfc"></div>
  ${turnoutBars(R)}<div class="sec">${resultCards(R)}</div></div></section>`;
  bindTabs('re',id=>{sel.results=id;renderResults()});
+ if(window.VSX){VSX.resultsSummary(e.id);VSX.forecast(e.id,'#xfc')}
 }
 
 /* ---- election office ---- */
@@ -350,10 +358,10 @@ async function renderOffice(){
   ${can('SCHEDULE')?`<form class="card" id="schf" novalidate><h3>${t('Polling schedule')}</h3><div class="two"><div><label for="ss">${t('Starts (IST)')}</label><input id="ss" type="datetime-local" value="${toLocalInput(e.start)}"></div><div><label for="se2">${t('Ends (IST)')}</label><input id="se2" type="datetime-local" value="${toLocalInput(e.end)}"></div></div><p class="err" id="sce" role="alert"></p><button class="btn sm">${t('Save schedule')}</button></form>`:''}</div>
  <div class="kpis"><div class="stat"><b>${nf(R.electors)}</b><span>${t('Electors on roll')}</span></div><div class="stat"><b>${nf(R.votesCast)}</b><span>${t('Votes cast')}</span></div><div class="stat"><b>${pc(R.votesCast,R.electors)}%</b><span>${t('Turnout')}</span></div><div class="stat"><b>${nf(d.pending)}</b><span>${t('Applications pending')}</span></div></div>
  ${hourlyChart(d.hourly)}<div class="sec">${resultCards(R)}</div>
- <div class="sec card"><h2>${t('Pending voter applications')}</h2>${d.pendingApplications.length?`<div class="scroll"><table class="stack"><thead><tr><th>${t('Ref')}</th><th>${t('Name')}</th><th>${t('Age')}</th><th>${t('Constituency')}</th><th>${t('Action')}</th></tr></thead><tbody>${d.pendingApplications.map(a=>`<tr><td>${esc(a.ref)}</td><td>${esc(a.name)}<br><span class="note">${esc(t(a.gender))} · +91 ${esc(a.mobile)}${a.email?' · '+esc(a.email):''} · ${esc(a.address)}</span></td><td>${age(a.dob)}</td><td>${esc((ACS.find(x=>x[0]===a.constituencyId)||[0,''])[1])}</td><td>${can('REGISTRATIONS')?`<button class="btn sm" data-ap="${esc(a.ref)}">${t('Approve')}</button> <button class="btn ghost sm" data-rj="${esc(a.ref)}">${t('Reject')}</button>`:`<span class="note">${t('Returning officer decides')}</span>`}</td></tr>`).join('')}</tbody></table></div>`:`<p class="note">${t('No applications waiting. New ones arrive from the Register tab.')}</p>`}</div>
+ <div class="sec card"><h2>${t('Pending voter applications')}</h2>${d.pendingApplications.length?`<div class="scroll"><table class="stack"><thead><tr><th>${t('Ref')}</th><th>${t('Name')}</th><th>${t('Age')}</th><th>${t('Constituency')}</th><th>${t('Action')}</th></tr></thead><tbody>${d.pendingApplications.map(a=>`<tr><td>${esc(a.ref)}</td><td>${a.photo&&/^data:image\/(jpeg|png);base64,/.test(a.photo)?`<img class="regthumb" src="${esc(a.photo)}" alt="${t('Registered photo')}">`:''}${esc(a.name)}<br><span class="note">${esc(t(a.gender))} · +91 ${esc(a.mobile)}${a.email?' · '+esc(a.email):''} · ${esc(a.address)}</span>${a.duplicateWarning?`<br><span class="warnt">⚠ ${esc(a.duplicateWarning)}</span>`:''}</td><td>${age(a.dob)}</td><td>${esc((ACS.find(x=>x[0]===a.constituencyId)||[0,''])[1])}</td><td>${can('REGISTRATIONS')?`<button class="btn sm" data-ap="${esc(a.ref)}">${t('Approve')}</button> <button class="btn ghost sm" data-rj="${esc(a.ref)}">${t('Reject')}</button>`:`<span class="note">${t('Returning officer decides')}</span>`}</td></tr>`).join('')}</tbody></table></div>`:`<p class="note">${t('No applications waiting. New ones arrive from the Register tab.')}</p>`}</div>
  <div class="sec card"><h2>${t('Tamper-evident audit log')}</h2><p class="note">${t('Each entry includes the SHA-256 hash of the one before it, so editing any past entry breaks the chain.')}</p>
  <div class="scroll"><table class="stack"><thead><tr><th>${t('Time')}</th><th>${t('Event')}</th><th>${t('Detail')}</th><th>${t('Hash')}</th></tr></thead><tbody>${d.audit.map(l=>`<tr><td>${fmtT(l.time)}</td><td>${esc(l.type)}</td><td>${esc(l.detail)}</td><td><code>${esc(l.hash.slice(0,16))}…</code></td></tr>`).join('')}</tbody></table></div>
- <div class="row"><button class="btn ghost" id="ck">${t('Verify chain')}</button><span id="ckr" aria-live="polite"></span></div></div><div class="sec card" id="trc"></div></div></section>`;
+ <div class="row"><button class="btn ghost" id="ck">${t('Verify chain')}</button><span id="ckr" aria-live="polite"></span></div></div><div id="xoffice"></div><div class="sec card" id="trc"></div></div></section>`;
  bindTabs('oe',id=>{sel.office=id;renderOffice()});
  const act=(f,msg)=>async()=>{try{await f();toast(t(msg));announce(t(msg));renderOffice()}catch(x){showErr('#e',x);toast(tErr(x.message))}};
  if($('#tg'))$('#tg').onclick=act(()=>api(`/office/elections/${e.id}/poll`,{body:{open:e.closedByOfficer}}),e.closedByOfficer?'Poll reopened':'Poll closed. Results declared.');
@@ -367,6 +375,7 @@ async function renderOffice(){
  $('#pwf').onsubmit=async ev=>{ev.preventDefault();try{await api('/office/password',{body:{current:$('#cur').value,next:$('#nw').value}});toast(t('Password changed.'));$('#pwf').hidden=true}catch(x){showErr('#pe',x)}};
  $('#lo').onclick=async()=>{try{await api('/office/logout',{body:{}})}catch(e){}officer=null;me=null;renderOffice()};
  renderTr();
+ if(window.VSX)VSX.office(e,d);
 }
 /* ---- officer: Hindi text ---- */
 const tr={q:'',f:'all',data:null};
@@ -399,12 +408,13 @@ function drawTr(){
 }
 
 /* ---- shell ---- */
-const NAV=[['home','Home'],['vote','Vote'],['candidates','Candidates'],['booth','Find booth'],['register','Register'],['verify','Verify receipt'],['results','Results'],['office','Election office']];
+const NAV=[['home','Home'],['vote','Vote'],['candidates','Candidates'],['booth','Find booth'],['register','Register'],['verify','Verify receipt'],['results','Results'],['map','Live map'],['office','Election office']];
 const R={home:renderHome,vote:renderVote,candidates:renderCandidates,booth:renderBooth,register:renderRegister,verify:renderVerify,results:renderResults,office:renderOffice};
 const ZOOM=[1,1.15,1.3];let zi=0;
 function applyZoom(){document.documentElement.style.setProperty('--zoom',ZOOM[zi]);$('#big').setAttribute('aria-label',t('Text size {p}%',{p:Math.round(ZOOM[zi]*100)}));$('#big').classList.toggle('on',zi>0)}
 function chrome(k){
  $('#links').innerHTML=NAV.map(([id,l])=>`<a href="#${id}" ${id===k?'aria-current="page"':''}>${t(l)}</a>`).join('');
+ if(window.VSX&&VSX.chrome)VSX.chrome();
  $('#lang').textContent=I18N.lang==='hi'?'EN':'हिं';$('#lang').setAttribute('aria-label',I18N.lang==='hi'?'Switch to English':'हिंदी में देखें');
  const dark=document.documentElement.dataset.theme!=='light';$('#theme').innerHTML=`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${IC[dark?'sun':'moon']}</svg>`;$('#theme').setAttribute('aria-label',t(dark?'Switch to light theme':'Switch to dark theme'));
  applyZoom();
@@ -413,17 +423,19 @@ function chrome(k){
  document.title=t((NAV.find(n=>n[0]===k)||NAV[0])[1])+' · VoteSaathi';
 }
 let current='home';
+window.VSApp={api,t,tErr,esc,$,V,ic,IC,toast,announce,fmtT,fmtD,nf,pc,money,SYM,COL,SYMNAME,LINE,pill,tabs,bindTabs,download,loadLeaflet,showErr,loadElections,avatar,store,sel,R,
+ can,capHTML,bindCap,capVal,loadCap,fieldErr,steps,voterStrip,renderVote,renderOffice,get vs(){return vs},set vs(x){vs=x},get elections(){return elections},get me(){return me},get officer(){return officer},get current(){return current},route:()=>route(),chrome:k=>chrome(k)};
 async function route(){const h=location.hash.slice(1),k=R[h]?h:'home',changed=k!==current;current=k;chrome(k);
  if(k==='vote'&&(vs.step==='vvpat'||vs.step==='casting'))return;
  try{await R[k]();if(changed){window.scrollTo(0,0);V.focus({preventScroll:true});announce(document.title)}}catch(x){V.innerHTML=`<section class="band"><div class="wrap"><div class="card"><h2>${t('Something went wrong')}</h2><p class="err">${esc(tErr(x.message))}</p><p class="note">${t('Make sure the Java server is running (mvnw spring-boot:run) and open http://localhost:8080.')}</p></div></div></section>`}}
-$('#lang').onclick=async()=>{await I18N.setLang(I18N.lang==='hi'?'en':'hi');store.set('cmv-lang',I18N.lang);if(current==='vote'&&['ballot','vvpat','casting'].includes(vs.step))chrome(current);else route()};
-$('#theme').onclick=()=>{const n=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=n;store.set('cmv-theme',n);chrome(current)};
-$('#big').onclick=()=>{zi=(zi+1)%ZOOM.length;store.set('cmv-zoom',zi);applyZoom();announce($('#big').getAttribute('aria-label'))};
+$('#lang').onclick=async()=>{await I18N.setLang(I18N.lang==='hi'?'en':'hi');store.set('vs-lang',I18N.lang);if(current==='vote'&&['ballot','vvpat','casting'].includes(vs.step))chrome(current);else route()};
+$('#theme').onclick=()=>{const n=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=n;store.set('vs-theme',n);chrome(current)};
+$('#big').onclick=()=>{zi=(zi+1)%ZOOM.length;store.set('vs-zoom',zi);applyZoom();announce($('#big').getAttribute('aria-label'))};
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
 (async()=>{
- const th=store.get('cmv-theme');if(th)document.documentElement.dataset.theme=th;
- zi=+(store.get('cmv-zoom')||0)%ZOOM.length;
- await I18N.setLang(store.get('cmv-lang')||'en');
+ const th=(store.get('vs-theme')||store.get('cmv-theme'));if(th)document.documentElement.dataset.theme=th;
+ zi=+((store.get('vs-zoom')||store.get('cmv-zoom'))||0)%ZOOM.length;
+ await I18N.setLang((store.get('vs-lang')||store.get('cmv-lang'))||'en');
  try{await loadElections()}catch(e){}
  addEventListener('hashchange',route);route();
 })();

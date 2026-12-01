@@ -19,11 +19,12 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Service
 public class OfficerService {
-    public enum Perm { VIEW, POLL, SCHEDULE, REGISTRATIONS, SIMULATE, EXPORT, TRANSLATE }
+    /** BOOTH: issue offline booth kits. IMPORT: bulk import of electors and candidates. */
+    public enum Perm { VIEW, POLL, SCHEDULE, REGISTRATIONS, SIMULATE, EXPORT, TRANSLATE, BOOTH, IMPORT }
 
     static final Map<Role, Set<Perm>> PERMS = Map.of(
         Role.RETURNING_OFFICER, EnumSet.allOf(Perm.class),
-        Role.PRESIDING_OFFICER, EnumSet.of(Perm.VIEW, Perm.SIMULATE, Perm.EXPORT),
+        Role.PRESIDING_OFFICER, EnumSet.of(Perm.VIEW, Perm.SIMULATE, Perm.EXPORT, Perm.BOOTH),
         Role.OBSERVER, EnumSet.of(Perm.VIEW, Perm.EXPORT));
 
     public record Session(String token, String username, String displayName, Role role, Set<Perm> permissions, Instant expires) {}

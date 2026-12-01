@@ -15,13 +15,21 @@ public class RegistrationService {
     private final VoterRepository voters;
     private final AuditService audit;
     private final PollService counters;
+    private final DuplicateService duplicates;
+    private final FaceService faces;
 
-    public RegistrationService(RegistrationRepository regs, VoterRepository voters, AuditService audit, PollService counters) {
-        this.regs = regs; this.voters = voters; this.audit = audit; this.counters = counters;
+    public RegistrationService(RegistrationRepository regs, VoterRepository voters, AuditService audit, PollService counters,
+                               DuplicateService duplicates, FaceService faces) {
+        this.regs = regs; this.voters = voters; this.audit = audit; this.counters = counters; this.duplicates = duplicates; this.faces = faces;
     }
 
     public record NewRegistration(String name, LocalDate dob, String gender, String mobile, String constituencyId,
-                                  String address, String email, boolean declaration) {}
+                                  String address, String email, boolean declaration, String photo, double[] faceDescriptor) {
+        public NewRegistration(String name, LocalDate dob, String gender, String mobile, String constituencyId, String address,
+                               String email, boolean declaration) {
+            this(name, dob, gender, mobile, constituencyId, address, email, declaration, null, null);
+        }
+    }
     public record StatusView(String ref, String status, String epic) {}
 
     @Transactional
@@ -46,9 +54,13 @@ public class RegistrationService {
             case "Female", "Male", "Third gender" -> r.gender();
             default -> throw bad("Choose a gender.");
         };
+        String photo = FaceService.cleanPhoto(r.photo());
+        String face = photo != null && r.faceDescriptor() != null ? faces.clean(r.faceDescriptor()) : null;
         String ref = "REG-" + counters.next("regSeq", 100);
         Registration reg = new Registration(ref, name, r.dob(), gender, r.mobile(), r.constituencyId(), r.address().trim(), Instant.now());
         if (!email.isEmpty()) reg.setEmail(email);
+        if (photo != null) reg.setPhoto(photo, face);
+        reg.setDuplicateWarning(duplicates.warning(name, r.dob(), r.mobile()));
         regs.save(reg);
         audit.append("REG_SUBMIT", "Application " + ref + " for " + ElectionData.ASSEMBLY.get(r.constituencyId()));
         return ref;
@@ -67,6 +79,10 @@ public class RegistrationService {
         do { epic = r.getConstituencyId() + (1_000_000 + Hashing.RANDOM.nextInt(9_000_000)); } while (voters.existsById(epic));
         Voter v = new Voter(epic, r.getName(), r.getDob(), r.getMobile(), r.getConstituencyId(), Hashing.RANDOM.nextInt(2));
         v.setEmail(r.getEmail());
+        v.setRegisteredAt(Instant.now());
+        v.setSource("REGISTRATION");
+        v.setPhoto(r.getPhoto());
+        v.setFaceDescriptor(r.getFaceDescriptor());
         voters.save(v);
         r.approve(epic);
         audit.append("REG_APPROVE", r.getRef() + " approved, EPIC issued by " + by);

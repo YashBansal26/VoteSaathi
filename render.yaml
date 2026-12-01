@@ -1,0 +1,38 @@
+# Render Blueprint: in Render choose New > Blueprint and pick this repository.
+# Creates a Docker web service and a free PostgreSQL database, wired together.
+# Set OPENAI_API_KEY and the officer passwords in the Render dashboard (they are marked sync: false, so they are never in Git).
+services:
+  - type: web
+    name: votesaathi
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/elections
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: postgres
+      - key: DB_HOST
+        fromDatabase: { name: votesaathi-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: votesaathi-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: votesaathi-db, property: database }
+      - key: DB_USERNAME
+        fromDatabase: { name: votesaathi-db, property: user }
+      - key: DB_PASSWORD
+        fromDatabase: { name: votesaathi-db, property: password }
+      - key: VOTESAATHI_SHOW_DEMO_OTP
+        value: "true"
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: VOTESAATHI_RO_PASSWORD
+        sync: false
+      - key: VOTESAATHI_PO_PASSWORD
+        sync: false
+      - key: VOTESAATHI_OBSERVER_PASSWORD
+        sync: false
+
+databases:
+  - name: votesaathi-db
+    plan: free
+    databaseName: votesaathi
+    user: votesaathi

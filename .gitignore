@@ -6,3 +6,14 @@ data/
 .classpath
 .project
 .settings/
+data-backup-*/
+.env
+.env.*
+!.env.example
+*.iml
+.DS_Store
+Thumbs.db
+ml/.venv/
+__pycache__/
+.ipynb_checkpoints/
+.pytest_cache/

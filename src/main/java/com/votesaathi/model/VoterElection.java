@@ -19,6 +19,12 @@ public class VoterElection {
     private String constituencyId;
     private Instant votedAt;
     private boolean simulated;
+    /** ONLINE, BOOTH or TEST. Null for marks made before this field existed (online). */
+    @Column(length = 12)
+    private String channel;
+    /** Salted hash of the network address the vote came from (for spotting many voters on one device). Never the address itself. */
+    @Column(length = 16)
+    private String sourceHash;
 
     protected VoterElection() {}
 
@@ -26,6 +32,10 @@ public class VoterElection {
         this.epic = epic; this.electionId = electionId; this.constituencyId = constituencyId;
         this.votedAt = votedAt; this.simulated = simulated;
     }
+
+    public VoterElection via(String channel, String sourceHash) { this.channel = channel; this.sourceHash = sourceHash; return this; }
+    public String getChannel() { return channel == null ? (simulated ? "TEST" : "ONLINE") : channel; }
+    public String getSourceHash() { return sourceHash; }
 
     public String getEpic() { return epic; }
     public String getElectionId() { return electionId; }
