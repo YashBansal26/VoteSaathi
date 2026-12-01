@@ -339,8 +339,7 @@ function hourlyChart(h){
 const toLocalInput=iso=>{const d=new Date(new Date(iso).getTime()+5.5*3600e3);return d.toISOString().slice(0,16)};
 const fromLocalInput=v=>new Date(v+':00+05:30').toISOString();
 async function renderOffice(){
- if(!officer){V.innerHTML=`<section class="auth band"><div class="wrap grid"><div><h1>${t('Election office')}</h1><p class="lede">${t('Each official has their own login. Returning officers run the election, presiding officers watch turnout, and observers have read-only access.')}</p>
-  <div class="demo"><b>${t('Demo accounts')}</b> (${t('change these passwords after signing in')})<br>returning / returning@2026<br>presiding / presiding@2026<br>observer / observer@2026</div></div>
+ if(!officer){V.innerHTML=`<section class="auth band"><div class="wrap grid"><div><h1>${t('Election office')}</h1><p class="lede">${t('Each official has their own login. Returning officers run the election, presiding officers watch turnout, and observers have read-only access.')}</p></div>
   <form class="card authcard" id="f" novalidate><span class="badge">${ic('lock',18)} ${t('Officers only')}</span><h2>${t('Officer sign-in')}</h2><label for="un">${t('Username')}</label><input id="un" autocomplete="username" autocapitalize="none"><label for="pw">${t('Password')}</label><div class="group pw"><input id="pw" type="password" autocomplete="current-password"><button type="button" class="pre eye" id="eye" aria-label="${t('Show password')}" aria-pressed="false">👁</button></div>
   ${capHTML('oc')}<p class="err" id="e" role="alert"></p><button class="btn" style="width:100%">${t('Sign in')}</button></form></div></section>`;
   bindCap('oc');

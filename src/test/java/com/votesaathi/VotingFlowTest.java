@@ -25,6 +25,7 @@ class VotingFlowTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired CaptchaService captchaService;
+    @Autowired com.votesaathi.repo.AuthSessionRepository sessions;
 
     private String cap() throws Exception {
         JsonNode c = json.readTree(mvc.perform(get("/api/captcha")).andReturn().getResponse().getContentAsString());
@@ -174,5 +175,23 @@ class VotingFlowTest {
         String epic = post("/api/office/registrations/" + ref + "/approve", "{}", ro(), status().isOk()).get("epic").asText();
         mvc.perform(get("/api/registrations/" + ref)).andExpect(jsonPath("$.status").value("APPROVED")).andExpect(jsonPath("$.epic").value(epic));
         signIn(epic, "2000-05-05");
+    }
+
+    @Test
+    void sessionsAreStoredHashedAndCleanedUp() throws Exception {
+        String t = signIn("NVP1024581", "1990-04-12").get("voterToken").asText();
+        String o = ro();
+        // both sessions live in the database (so a restart keeps them), never under the raw token
+        assert sessions.count() == 2;
+        assert sessions.findById(t).isEmpty() && sessions.findById(o).isEmpty();
+        mvc.perform(get("/api/voter/session").header("X-Voter-Token", t)).andExpect(status().isOk());
+        // an officer token is not a voter token
+        mvc.perform(get("/api/voter/session").header("X-Voter-Token", o)).andExpect(status().isUnauthorized());
+        post("/api/office/logout", "{}", o, status().isOk());
+        mvc.perform(get("/api/office/me").header("X-Officer-Token", o)).andExpect(status().isUnauthorized());
+        // expired rows are removed by the clean-up job
+        sessions.findAll().forEach(x -> sessions.save(new com.votesaathi.model.AuthSession(x.getTokenHash(), x.getKind(), x.getSubject(), Instant.now().minusSeconds(1))));
+        assert sessions.deleteExpired(Instant.now()) == 1;
+        mvc.perform(get("/api/voter/session").header("X-Voter-Token", t)).andExpect(status().isUnauthorized());
     }
 }

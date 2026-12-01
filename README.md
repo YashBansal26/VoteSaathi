@@ -102,12 +102,12 @@ Offline booths add the same four records when their signed batch is uploaded, so
 ```
 src/main/java/com/votesaathi/
   model/    ElectionData (fixed elections, constituencies, candidates, booths), Voter, VoterElection (who voted where),
-            Ballot, Receipt, LedgerEntry, BoothKit, OfflineVote, ImportedCandidate, Registration, Officer, AuditEntry, Setting, Translation
+            Ballot, Receipt, LedgerEntry, AuthSession, BoothKit, OfflineVote, ImportedCandidate, Registration, Officer, AuditEntry, Setting, Translation
   repo/     Spring Data JPA repositories
   service/  VotingService, LedgerService, BoothSyncService, ImportService (+ TableReader for xlsx/csv), DuplicateService,
             FraudService, TurnoutForecastService, MapService, SummaryService, ChatService, AiService, FaceService,
             CandidateRegistry, ElectionService, OfficeService, OfficerService, OtpDeliveryService, VoterInfoService,
-            RegistrationService, CaptchaService, AuditService, TranslationService, SourceHasher, MlClient, DataSeeder
+            RegistrationService, CaptchaService, AuditService, TranslationService, SessionStore, SourceHasher, MlClient, DataSeeder
   web/      ApiController, FeaturesController, TranslationController, ErrorHandler
 src/main/resources/
   static/   index.html, css/app.css, js/app.js, js/extras.js, js/i18n.js, i18n/hi.json, sw.js
@@ -156,7 +156,9 @@ $env:DB_PASSWORD="your-password"
 ```
 POSTGRES_PASSWORD=choose-a-strong-password
 OPENAI_API_KEY=            # optional
-VOTESAATHI_RO_PASSWORD=    # optional starting password for the returning officer
+VOTESAATHI_RO_PASSWORD=    # starting officer passwords; unset ones are generated and printed in the log
+VOTESAATHI_PO_PASSWORD=
+VOTESAATHI_OBSERVER_PASSWORD=
 ```
 
 then `docker compose up --build` and open http://localhost:8080. The `Dockerfile` alone builds a small image that runs as a non-root user with the H2 console turned off.
@@ -205,13 +207,15 @@ Optional: `OPENAI_MODEL` (default `gpt-4o-mini`). Without a key everything still
 
 ## Officer accounts and roles
 
-| Username | Starting password | Role | Can do |
-|---|---|---|---|
-| `returning` | `returning@2026` | Returning officer | Everything: polls, schedules, registrations, bulk import, booth kits, revoke kits, export, test votes, Hindi text |
-| `presiding` | `presiding@2026` | Presiding officer | Watch turnout and results, fraud and duplicate screens, issue booth kits, test votes, export |
-| `observer` | `observer@2026` | Observer | Read-only: turnout, results, fraud and duplicate screens, audit log, export |
+| Username | Role | Can do |
+|---|---|---|
+| `returning` | Returning officer | Everything: polls, schedules, registrations, bulk import, booth kits, revoke kits, export, test votes, Hindi text |
+| `presiding` | Presiding officer | Watch turnout and results, fraud and duplicate screens, issue booth kits, test votes, export |
+| `observer` | Observer | Read-only: turnout, results, fraud and duplicate screens, audit log, export |
 
-These accounts are created the **first time** the app starts. Change each password from *Election office → Change password*, or set your own starting passwords before the first run with `VOTESAATHI_RO_PASSWORD`, `VOTESAATHI_PO_PASSWORD` and `VOTESAATHI_OBSERVER_PASSWORD`.
+These accounts are created the **first time** the app starts. Set their starting passwords as environment variables before that first run: `VOTESAATHI_RO_PASSWORD`, `VOTESAATHI_PO_PASSWORD` and `VOTESAATHI_OBSERVER_PASSWORD`. Any you leave unset get a random password that is printed **once** in the start-up log (look for `Starting password for officer`). Change them any time from *Election office → Change password*.
+
+Officer and voter sign-ins are stored in the database (only a hash of each token), so restarting the app does not sign anyone out. Officer sessions last 8 hours, voter sessions 15 minutes and OTPs 5 minutes; expired ones are deleted every 10 minutes.
 
 ## Sending real OTPs (SMS or email)
 
@@ -238,7 +242,7 @@ The **हिं / EN** button switches language. Hindi works fully offline: no t
 1. **Vote**: click a sample EPIC (e.g. `NVP1024581`), type the captcha, *Send OTP*, enter the OTP, choose an election and press a blue button. Keep the receipt code.
 2. **Verify receipt**: enter the code to see its ledger block, then *Check the whole ledger in my browser*.
 3. **Register** a new voter with a photo (camera or file), approve it as `returning` in **Election office**, then vote with the new EPIC to try the face check.
-4. **Election office** as `returning`: *Simulate 60 voters*, look at the turnout prediction and the fraud alerts (tick *Include test votes*), scan for duplicate electors, import the electors template, download a booth kit and open **booth mode**. Turn off Wi-Fi to see it work offline, vote, then turn Wi-Fi on and watch the votes upload.
+4. **Election office** as `returning` (password from the start-up log or `VOTESAATHI_RO_PASSWORD`): *Simulate 60 voters*, look at the turnout prediction and the fraud alerts (tick *Include test votes*), scan for duplicate electors, import the electors template, download a booth kit and open **booth mode**. Turn off Wi-Fi to see it work offline, vote, then turn Wi-Fi on and watch the votes upload.
 5. **Close** the Vidhan Sabha poll, then open **Results** (summary in plain words) and **Live map** (leading parties).
 6. Click **Help** (bottom right) and ask "वोट कैसे दें?" or "booth kahan hai".
 
@@ -270,10 +274,14 @@ The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./
 
 ## Testing and CI
 
-`mvnw.cmd test` runs 30 tests: the voting flow, roles and lockout, Hindi text, and every feature (ledger tampering, signed and repeated booth uploads, double votes, xlsx/csv import, duplicate detection, the face check, fraud alerts, map, forecast, chatbot, summaries, and the ML service with and without it running). The ML service has its own Python tests in `ml/tests`.
+`mvnw.cmd test` runs 31 tests: the voting flow, roles and lockout, Hindi text, and every feature (ledger tampering, signed and repeated booth uploads, double votes, xlsx/csv import, duplicate detection, the face check, fraud alerts, map, forecast, chatbot, summaries, and the ML service with and without it running). The ML service has its own Python tests in `ml/tests`.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request: build and tests on H2, the same tests against a PostgreSQL service, the Python ML tests, and both Docker image builds.
 
 ## What a real system would still need
 
 Real identity checks (e-KYC) and face liveness detection, a production database with backups, rate limiting at the network edge, hardware-backed keys for booth devices, independent security audits, accessibility testing with real assistive-technology users, and legal approval of the Election Commission. Online voting also raises coercion and device-security issues that this prototype does not solve.
+
+## License
+
+[MIT](LICENSE)

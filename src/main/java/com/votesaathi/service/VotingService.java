@@ -13,23 +13,20 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import com.votesaathi.model.AuthSession.Kind;
 
-/** Voter sign-in (EPIC + date of birth + OTP) and casting exactly one vote per election. */
+/**
+ * Voter sign-in (EPIC + date of birth + OTP) and casting exactly one vote per election.
+ * Pending OTPs and voter sessions are kept in the database (SessionStore), so a restart does not sign voters out.
+ */
 @Service
 public class VotingService {
     private static final int OTP_TRIES = 3;
     private static final long OTP_TTL_S = 300, SESSION_TTL_S = 900;
     static final int MAX_OTP_PER_WINDOW = 5;
 
-    private record OtpSession(String epic, String otp, Instant expires, int triesLeft) {}
-    /** face: NONE (no registered photo), PENDING, PASSED or SKIPPED. */
-    private record VoterSession(String epic, Instant expires, String face, int faceTriesLeft) {
-        VoterSession face(String f, int left) { return new VoterSession(epic, expires, f, left); }
-    }
     static final int FACE_TRIES = 3;
 
-    private final Map<String, OtpSession> otps = new ConcurrentHashMap<>();
-    private final Map<String, VoterSession> voterSessions = new ConcurrentHashMap<>();
     private final Map<String, Deque<Instant>> otpRequests = new ConcurrentHashMap<>();
 
     private final VoterRepository voters;
@@ -42,12 +39,13 @@ public class VotingService {
     private final LedgerService ledger;
     private final FaceService faces;
     private final SignalLog signals;
+    private final SessionStore store;
 
     public VotingService(VoterRepository voters, VoterElectionRepository participation, BallotRepository ballots,
                          ReceiptRepository receipts, AuditService audit, ElectionService elections, OtpDeliveryService delivery,
-                         LedgerService ledger, FaceService faces, SignalLog signals) {
+                         LedgerService ledger, FaceService faces, SignalLog signals, SessionStore store) {
         this.voters = voters; this.participation = participation; this.ballots = ballots; this.receipts = receipts;
-        this.audit = audit; this.elections = elections; this.delivery = delivery; this.ledger = ledger; this.faces = faces; this.signals = signals;
+        this.audit = audit; this.elections = elections; this.delivery = delivery; this.ledger = ledger; this.faces = faces; this.signals = signals; this.store = store;
     }
 
     public record OtpResponse(String sessionId, String channel, String destinationHint, String demoOtp) {}
@@ -83,71 +81,71 @@ public class VotingService {
                 throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many OTP requests. Try again in 10 minutes.");
             q.addLast(Instant.now());
         }
-        String id = UUID.randomUUID().toString(), otp = Hashing.digits(6);
+        if (otpRequests.size() > 10_000) otpRequests.clear();
+        String otp = Hashing.digits(6);
         OtpDeliveryService.Delivery d = delivery.deliver(v, otp);
-        otps.put(id, new OtpSession(v.getEpic(), otp, Instant.now().plusSeconds(OTP_TTL_S), OTP_TRIES));
+        String id = store.open(Kind.OTP, v.getEpic(), OTP_TTL_S, s -> s.secretHash(otpHash(s.getTokenHash(), otp)).triesLeft(OTP_TRIES));
         return new OtpResponse(id, d.channel(), d.destinationHint(), d.demoOtp());
     }
 
     public VoterSessionView verifyOtp(String sessionId, String otp) {
-        OtpSession s = sessionId == null ? null : otps.get(sessionId);
-        if (s == null || s.expires().isBefore(Instant.now())) {
-            if (sessionId != null) otps.remove(sessionId);
-            throw new ApiException(HttpStatus.GONE, "This OTP has expired. Start again.");
-        }
-        if (!s.otp().equals(otp == null ? "" : otp.trim())) {
-            signals.add("OTP_WRONG", s.epic());
-            int left = s.triesLeft() - 1;
+        AuthSession s = store.live(Kind.OTP, sessionId);
+        if (s == null) throw new ApiException(HttpStatus.GONE, "This OTP has expired. Start again.");
+        String epic = s.getSubject();
+        if (!s.getSecretHash().equals(otpHash(s.getTokenHash(), otp == null ? "" : otp.trim()))) {
+            signals.add("OTP_WRONG", epic);
+            int left = s.getTriesLeft() - 1;
             if (left <= 0) {
-                otps.remove(sessionId);
+                store.close(s);
                 throw new ApiException(HttpStatus.GONE, "Too many wrong OTPs. Start again.");
             }
-            otps.put(sessionId, new OtpSession(s.epic(), s.otp(), s.expires(), left));
+            store.save(s.triesLeft(left));
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Wrong OTP. " + left + " tries left.");
         }
-        otps.remove(sessionId);
-        String token = UUID.randomUUID().toString();
-        boolean hasFace = voters.findById(s.epic()).map(Voter::hasFace).orElse(false);
-        voterSessions.put(token, new VoterSession(s.epic(), Instant.now().plusSeconds(SESSION_TTL_S), hasFace ? "PENDING" : "NONE", FACE_TRIES));
+        store.close(s);
+        boolean hasFace = voters.findById(epic).map(Voter::hasFace).orElse(false);
+        String token = store.open(Kind.VOTER, epic, SESSION_TTL_S, x -> x.face(hasFace ? "PENDING" : "NONE").triesLeft(FACE_TRIES));
         return session(token);
     }
 
+    private static String otpHash(String tokenHash, String otp) { return Hashing.sha256("otp|" + tokenHash + "|" + otp); }
+
     public VoterSessionView session(String token) {
-        VoterSession vs = live(token);
-        Voter v = voters.findById(vs.epic()).orElseThrow();
-        return new VoterSessionView(token, view(v), options(v), vs.face(), faces.required());
+        AuthSession vs = live(token);
+        Voter v = voters.findById(vs.getSubject()).orElseThrow();
+        return new VoterSessionView(token, view(v), options(v), vs.getFace(), faces.required());
     }
 
     /** Compares the live camera descriptor with the registered one. Three failures end the session. */
     public FaceResult verifyFace(String token, double[] descriptor) {
-        VoterSession vs = live(token);
-        if (!"PENDING".equals(vs.face())) return new FaceResult(!"NONE".equals(vs.face()), vs.face(), vs.faceTriesLeft(), 0);
-        Voter v = voters.findById(vs.epic()).orElseThrow();
+        AuthSession vs = live(token);
+        if (!"PENDING".equals(vs.getFace())) return new FaceResult(!"NONE".equals(vs.getFace()), vs.getFace(), vs.getTriesLeft(), 0);
+        Voter v = voters.findById(vs.getSubject()).orElseThrow();
         faces.clean(descriptor);
         double d = faces.distance(v.getFaceDescriptor(), descriptor);
         String ac = ElectionData.ASSEMBLY.get(v.getConstituencyId());
         if (d < faces.threshold()) {
-            voterSessions.put(token, vs.face("PASSED", vs.faceTriesLeft()));
+            store.save(vs.face("PASSED"));
             audit.append("FACE_MATCH", "Face check passed for a voter of " + ac);
-            return new FaceResult(true, "PASSED", vs.faceTriesLeft(), round(d));
+            return new FaceResult(true, "PASSED", vs.getTriesLeft(), round(d));
         }
-        int left = vs.faceTriesLeft() - 1;
-        signals.add("FACE_FAILED", vs.epic());
+        int left = vs.getTriesLeft() - 1;
+        signals.add("FACE_FAILED", vs.getSubject());
         audit.append("FACE_MISMATCH", "Face check did not match for a voter of " + ac + ", " + left + " tries left");
         if (left <= 0) {
-            voterSessions.remove(token);
+            store.close(vs);
             throw new ApiException(HttpStatus.FORBIDDEN, "Your face did not match the registered photo. Visit your polling booth to vote in person.");
         }
-        voterSessions.put(token, vs.face("PENDING", left));
+        store.save(vs.triesLeft(left));
         return new FaceResult(false, "PENDING", left, round(d));
     }
 
     /** Allowed only when the face check is optional (no camera, or the face model would not load). Logged. */
     public VoterSessionView skipFace(String token, String reason) {
-        VoterSession vs = live(token);
-        if ("PENDING".equals(vs.face())) {
+        AuthSession vs = live(token);
+        if ("PENDING".equals(vs.getFace())) {
             if (faces.required()) throw new ApiException(HttpStatus.FORBIDDEN, "The face check is required for this election.");
-            voterSessions.put(token, vs.face("SKIPPED", vs.faceTriesLeft()));
+            store.save(vs.face("SKIPPED"));
             String why = reason == null ? "" : reason.replaceAll("[^\\p{L}\\p{N} .,:-]", "");
             if (why.length() > 80) why = why.substring(0, 80);
             audit.append("FACE_SKIPPED", "Face check skipped by a voter" + (why.isBlank() ? "" : ": " + why));
@@ -157,15 +155,12 @@ public class VotingService {
 
     private static double round(double d) { return Math.round(d * 1000) / 1000.0; }
 
-    public void endSession(String token) { if (token != null) voterSessions.remove(token); }
+    public void endSession(String token) { store.close(Kind.VOTER, token); }
 
-    private VoterSession live(String token) {
-        VoterSession b = token == null ? null : voterSessions.get(token);
-        if (b == null || b.expires().isBefore(Instant.now())) {
-            if (token != null) voterSessions.remove(token);
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Your voting session has expired. Sign in again.");
-        }
-        return b;
+    private AuthSession live(String token) {
+        AuthSession s = store.live(Kind.VOTER, token);
+        if (s == null) throw new ApiException(HttpStatus.UNAUTHORIZED, "Your voting session has expired. Sign in again.");
+        return s;
     }
 
     List<BallotOption> options(Voter v) {
@@ -187,10 +182,10 @@ public class VotingService {
     /** sourceHash: salted hash of the voter's network address, used only to spot many voters on one device. */
     @Transactional
     public CastResult cast(String token, String electionId, int candidateIndex, String sourceHash) {
-        VoterSession vsn = live(token);
-        if ("PENDING".equals(vsn.face()))
+        AuthSession vsn = live(token);
+        if ("PENDING".equals(vsn.getFace()))
             throw new ApiException(HttpStatus.FORBIDDEN, "Complete the face check before voting.");
-        String epic = vsn.epic();
+        String epic = vsn.getSubject();
         Election e = elections.get(electionId);
         if (!elections.isOpen(e)) throw new ApiException(HttpStatus.CONFLICT, "This election is not open for voting.");
         Voter v = voters.lockByEpic(epic).orElseThrow();
