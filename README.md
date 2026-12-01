@@ -28,7 +28,7 @@ Data is saved in `./data/` (H2 file database). Delete the `data` folder to start
 | **Polling booth finder** | EPIC number + captcha shows the polling station, address, part and serial number, polling dates and an **OpenStreetMap** map (Leaflet, no API key) |
 | **Voter slip PDF** | Printable slip with name, EPIC, booth, part and serial number and polling dates. Needs EPIC + date of birth |
 | **Voting** | EPIC + date of birth + captcha, then a one-time password by **SMS or email** (or on screen in demo mode). EVM-style ballot with party symbols and NOTA, VVPAT slip for 7 seconds, receipt code |
-| **Accessibility** | Screen-reader labels and live announcements, larger text (A+ button, 100/115/130%), **audio ballot**: press a number to hear a candidate, Enter to vote, R to repeat, Esc to stop. English plus 11 Indian languages (see *Languages and Bhashini*) and dark / light themes |
+| **Accessibility** | Screen-reader labels and live announcements, larger text (A+ button, 100/115/130%), **audio ballot**: press a number to hear a candidate, Enter to vote, R to repeat, Esc to stop. Hindi / English (see *Hindi and English*) and dark / light themes |
 | **Officer roles** | Separate logins for returning officer, presiding officer and observer (see below). BCrypt-hashed passwords, 15-minute lock after 5 wrong passwords, every action written to the audit log with the officer's name |
 | **Live turnout tracker** | Hourly votes and cumulative turnout per constituency for the last 12 hours (IST) |
 | **Results** | Sealed until the poll closes; then vote-share charts, winners and margins (NOTA cannot win), CSV download |
@@ -75,32 +75,13 @@ set MAIL_FROM=you@gmail.com
 
 The `set` lines are for Command Prompt. In PowerShell use `$env:MAIL_HOST="smtp.gmail.com"`; on macOS/Linux use `export MAIL_HOST=smtp.gmail.com`. Run `mvnw.cmd spring-boot:run` in the same window. The start-up log shows `OTP delivery: SMS=..., email=...` so you can check what was picked up. Sample voters have made-up mobile numbers, so to test real SMS, register a new voter with your own number and approve them.
 
-## Languages and Bhashini
+## Hindi and English
 
-The language menu in the top bar offers English, Hindi, Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Malayalam, Punjabi, Odia and Assamese.
+The **हिं / EN** button in the top bar switches between English and Hindi. Hindi works fully offline: no translation service or key is needed.
 
-**How it works: translate once, then cache.** Every translation lives in the `TRANSLATION` table of the database.
-
-* Hindi works out of the box: the built-in dictionary (`static/i18n/hi.json`) is loaded into the table on every start. It works offline and without any key.
-* For other languages, the first time a page needs a piece of text that is not in the table yet, the server asks **Bhashini** (the Government of India's language platform) to translate it and saves the result. Every later visitor gets the saved copy, so each piece of text is sent to Bhashini only once per language.
-* Without a Bhashini key, text that is not translated yet is shown in English.
-* Only the site's own text (the English side of `hi.json`) can be translated, so nobody can use the server to send arbitrary text to Bhashini. When you add new text to the site, add it to `hi.json` too.
-* Placeholders like `{n}` are protected on the way to Bhashini. If one goes missing, the translation is kept but marked *Needs review* and is not shown until an officer fixes it.
-
-**Officers** see a *Translations* card at the bottom of **Election office**. Everyone can browse it; the returning officer can correct any translation (or type one by hand, even without Bhashini), clear one so it is translated again, and press *Translate all missing with Bhashini* to fill a whole language at once. Every correction is written to the audit log.
-
-**Getting a Bhashini key (free)**
-
-1. Go to https://bhashini.gov.in/ulca and sign up (*ULCA* is Bhashini's developer portal). Verify your email.
-2. Sign in, open **My Profile**, and copy your **User ID**.
-3. On the same page, under **API Key**, generate a key (give it any name, e.g. `votesaathi`) and copy the **ULCA API key**.
-4. Set them before starting the app, the same way as the OTP settings below:
-```
-set BHASHINI_USER_ID=your-user-id
-set BHASHINI_API_KEY=your-ulca-api-key
-mvnw.cmd spring-boot:run
-```
-The start-up log shows `Bhashini translation: on` when the key is picked up. Never commit the key to Git. `BHASHINI_PIPELINE_ID` is optional; the default is Bhashini's public MeitY pipeline.
+* The Hindi text lives in `src/main/resources/static/i18n/hi.json` (English text → Hindi). It is loaded into the `TRANSLATION` table of the database on every start.
+* Officers see a *Hindi text* card at the bottom of **Election office**. Everyone can browse it; the returning officer can correct any wording, and clearing a box restores the built-in text. Corrections are kept across restarts and upgrades, and each one is written to the audit log.
+* When you add new text to the site, add its Hindi version to `hi.json`. Anything missing shows in English.
 
 ## Try the demo
 
@@ -139,22 +120,20 @@ src/main/java/com/votesaathi/
   service/  VotingService, ElectionService (schedules/status), OfficeService (results, hourly turnout,
             simulation), OfficerService (roles, BCrypt, lockout), OtpDeliveryService (Twilio, Fast2SMS, SMTP),
             VoterInfoService (booth finder, PDF slip), RegistrationService, CaptchaService, AuditService,
-            TranslationService + BhashiniClient (translate once, cache in the database),
+            TranslationService (Hindi text and officers' corrections),
             DataSeeder (sample data + upgrade of older databases)
   web/      ApiController (REST API), TranslationController, ErrorHandler
-src/main/resources/static/   index.html, css/app.css, js/app.js, js/i18n.js (language picker and translation cache), i18n/hi.json (built-in Hindi)
+src/main/resources/static/   index.html, css/app.css, js/app.js, js/i18n.js (English/Hindi switch), i18n/hi.json (Hindi text)
 src/test/java/.../VotingFlowTest.java, TranslationTest.java   API tests
 ```
 
 ## REST API (summary)
 
-Public: `GET /api/captcha`, `GET /api/stats`, `GET /api/elections`, `GET /api/elections/{id}` (constituencies + candidate profiles), `GET /api/elections/{id}/results`, `POST /api/booth`, `POST /api/voter-slip` (PDF), `POST /api/registrations`, `GET /api/registrations/{ref}`, `GET /api/receipts/{code}`, `GET /api/bulletin`, `GET /api/audit/verify`, `GET /api/i18n/{lang}` (cached translations), `POST /api/i18n/{lang}/translate {texts}`.
+Public: `GET /api/captcha`, `GET /api/stats`, `GET /api/elections`, `GET /api/elections/{id}` (constituencies + candidate profiles), `GET /api/elections/{id}/results`, `POST /api/booth`, `POST /api/voter-slip` (PDF), `POST /api/registrations`, `GET /api/registrations/{ref}`, `GET /api/receipts/{code}`, `GET /api/bulletin`, `GET /api/audit/verify`, `GET /api/i18n/hi` (Hindi text).
 
 Voter: `POST /api/auth/otp` → `POST /api/auth/verify` (returns a voter token) → `GET /api/voter/session` (header `X-Voter-Token`) → `POST /api/vote {voterToken, electionId, candidateIndex}`.
 
-Officer (header `X-Officer-Token`): `POST /api/office/login`, `GET /api/office/me`, `POST /api/office/password`, `GET /api/office/dashboard?election=VS`, `POST /api/office/elections/{id}/poll`, `POST /api/office/elections/{id}/schedule`, `POST /api/office/elections/{id}/simulate`, `GET /api/office/elections/{id}/results.csv`, `POST /api/office/registrations/{ref}/approve|reject`, `GET /api/office/translations?lang=ta`, `POST /api/office/translations {lang, source, text}`, `POST /api/office/translations/fill {lang}`.
+Officer (header `X-Officer-Token`): `POST /api/office/login`, `GET /api/office/me`, `POST /api/office/password`, `GET /api/office/dashboard?election=VS`, `POST /api/office/elections/{id}/poll`, `POST /api/office/elections/{id}/schedule`, `POST /api/office/elections/{id}/simulate`, `GET /api/office/elections/{id}/results.csv`, `POST /api/office/registrations/{ref}/approve|reject`, `GET /api/office/translations`, `POST /api/office/translations {lang: "hi", source, text}`.
 
 ## What a real system would still need
 Real identity checks (e-KYC), HTTPS, a production database, rate limiting at the network edge, independent security audits, accessibility testing with real assistive-technology users, and legal approval of the Election Commission. Online voting also raises coercion and device-security issues that this prototype does not solve.
-#   V o t e S a a t h i  
- 
