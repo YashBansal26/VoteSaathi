@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/YashBansal26/VoteSaathi/actions/workflows/ci.yml/badge.svg)](https://github.com/YashBansal26/VoteSaathi/actions/workflows/ci.yml)
 
+**Live demo:** https://votesaathi-59no.onrender.com (free hosting: the first visit after a quiet spell can take about a minute to wake up)
+
 A working prototype of a digital voting system modelled on the Indian election process: registration, identity checks, an EVM-style ballot with VVPAT slip, verifiable receipts, a public hash-chained vote ledger, offline polling booths, fraud alerts and live results. Built with **Java 17 and Spring Boot 3**, H2 (or PostgreSQL / MySQL) and a plain HTML/JavaScript front end in **English and Hindi**.
 
 > **Prototype only.** Every voter, party, candidate, booth and constituency is fictional sample data, and candidate photos are placeholders. This project is not affiliated with the Election Commission of India and must not be used for a real election.
