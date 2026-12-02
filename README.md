@@ -10,7 +10,7 @@ A working prototype of a digital voting system modelled on the Indian election p
 
 ![Demo: voting, the audio ballot in Hindi, high contrast, ledger, results and the election office](docs/demo.gif)
 
-*A 34-second tour. For a narrated walkthrough, follow the [2-minute demo script](docs/DEMO.md).*
+*A 34-second tour. To show the app to someone live, follow the [2-minute demo script](docs/DEMO.md).*
 
 ## Contents
 
@@ -111,13 +111,13 @@ src/main/java/com/votesaathi/
   repo/     Spring Data JPA repositories
   service/  VotingService, LedgerService, BoothSyncService, ImportService (+ TableReader for xlsx/csv), DuplicateService,
             FraudService, TurnoutForecastService, MapService, SummaryService, ChatService, AiService, FaceService,
-            CandidateRegistry, ElectionService, OfficeService, OfficerService, OtpDeliveryService, VoterInfoService,
+            CandidateRegistry, ElectionService, PollService, OfficeService, OfficerService, OtpDeliveryService, VoterInfoService,
             RegistrationService, CaptchaService, AuditService, TranslationService, SessionStore, SourceHasher, MlClient, DataSeeder
   web/      ApiController, FeaturesController, TranslationController, ErrorHandler
 src/main/resources/
   static/   index.html, css/app.css, js/app.js, js/extras.js, js/i18n.js, i18n/hi.json, sw.js
   application.properties, application-postgres.properties, application-mysql.properties
-src/test/java/  VotingFlowTest, FeaturesTest, TranslationTest, MlIntegrationTest, service/HelpersTest
+src/test/java/  VotingFlowTest, FeaturesTest, TranslationTest, MlIntegrationTest, service/HelpersTest, service/AiServiceTest
 ml/             Python ML service (FastAPI + scikit-learn), see ml/README.md
 ```
 
@@ -140,11 +140,11 @@ Then open **http://localhost:8080**. Run the tests with `.\mvnw.cmd test` (or `.
 Data is saved in `./data/` (H2 file database). Delete the `data` folder to start fresh. Data from older versions is upgraded automatically on start; votes cast before the vote ledger existed become its first blocks.
 
 > On some Windows machines Java cannot create its internal network socket in a temp folder whose path has a space. If start-up fails with *Unable to establish loopback connection*, run
-> `mvnw.cmd spring-boot:run "-Dspring-boot.run.jvmArguments=-Djdk.net.unixdomain.tmpdir=C:\Users\Public\jtmp"` (create that folder first).
+> `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.jvmArguments=-Djdk.net.unixdomain.tmpdir=C:\Users\Public\jtmp"` (create that folder first).
 
 ## Databases
 
-H2 is the default, so a plain `mvnw spring-boot:run` keeps working with the existing `data` folder. For PostgreSQL or MySQL, choose a Spring profile and give the connection **as environment variables** (never in a file in Git):
+H2 is the default, so a plain `.\mvnw.cmd spring-boot:run` (or `./mvnw spring-boot:run`) keeps working with the existing `data` folder. For PostgreSQL or MySQL, choose a Spring profile and give the connection **as environment variables** (never in a file in Git):
 
 PowerShell:
 ```powershell
@@ -159,7 +159,7 @@ $env:DB_PASSWORD="your-password"
 
 ## Docker
 
-`docker-compose.yml` runs the app with PostgreSQL. Create a `.env` file next to it (it is git-ignored):
+`docker-compose.yml` runs the app, the Python ML service and PostgreSQL. Copy `.env.example` to `.env` (it is git-ignored) and fill it in:
 
 ```dotenv
 POSTGRES_PASSWORD=choose-a-strong-password
@@ -170,17 +170,20 @@ VOTESAATHI_PO_PASSWORD=
 VOTESAATHI_OBSERVER_PASSWORD=
 ```
 
-then `docker compose up --build` and open http://localhost:8080. The `Dockerfile` alone builds a small image that runs as a non-root user with the H2 console turned off.
+then run `docker compose up --build` and open http://localhost:8080 (the ML service listens on port 8001). The `Dockerfile` alone builds a small image that runs as a non-root user with the H2 console turned off.
 
 ## Deploy online
 
 The repository is ready for **Render** (free) or **Railway**. Each needs your own account; nothing secret is stored in the repository.
 
 **Render (free: Java app + Python ML service + PostgreSQL)**
+
+This is how the [live demo](https://votesaathi-59no.onrender.com) runs.
+
 1. Push this repository to GitHub.
-2. In Render: **New → Blueprint**, pick the repository. `render.yaml` creates three things: the `votesaathi` web service (from the `Dockerfile`), the `votesaathi-ml` service (from `ml/Dockerfile`) and a PostgreSQL database, already connected to the app.
-3. When asked, fill in `GEMINI_API_KEY` (free) or `OPENAI_API_KEY` (optional) and the three officer passwords (`VOTESAATHI_RO_PASSWORD`, `VOTESAATHI_PO_PASSWORD`, `VOTESAATHI_OBSERVER_PASSWORD`). Choose strong ones: the site is public. Leave `VOTESAATHI_ML_URL` empty for now.
-4. When the deploy finishes, open the `votesaathi-ml` service, copy its address (`https://votesaathi-ml-….onrender.com`), paste it as `VOTESAATHI_ML_URL` in the `votesaathi` service's **Environment** tab and save (the app redeploys). Free Render services cannot talk over Render's private network, so the app reaches the ML service over HTTPS.
+2. In Render: **New → Blueprint**, pick the repository and apply it. `render.yaml` creates three things: the `votesaathi` web service (from the `Dockerfile`), the `votesaathi-ml` service (from `ml/Dockerfile`) and a free PostgreSQL database, already connected to the app.
+3. Open the `votesaathi` service's **Environment** tab and set `GEMINI_API_KEY` (free; or `OPENAI_API_KEY`) and the three officer passwords (`VOTESAATHI_RO_PASSWORD`, `VOTESAATHI_PO_PASSWORD`, `VOTESAATHI_OBSERVER_PASSWORD`). Choose strong ones: the site is public. The passwords only take effect if they are set before the officer accounts are created (see [Officer accounts](#officer-accounts-and-roles)).
+4. Open the `votesaathi-ml` service, copy its address (for example `https://votesaathi-ml.onrender.com`), set it as `VOTESAATHI_ML_URL` in the same **Environment** tab and save (the app redeploys). Free Render services cannot talk over Render's private network, so the app reaches the ML service over HTTPS.
 5. Open the `votesaathi` `onrender.com` address. Free services sleep after 15 minutes without visitors (the first visit then takes about a minute; the ML service wakes separately, and until it answers the app uses its built-in rules). Render's free PostgreSQL databases expire after 30 days unless upgraded.
 
 **Railway**
@@ -226,7 +229,7 @@ export GEMINI_API_KEY=your-key      # macOS / Linux
 | `presiding` | Presiding officer | Watch turnout and results, fraud and duplicate screens, issue booth kits, test votes, export |
 | `observer` | Observer | Read-only: turnout, results, fraud and duplicate screens, audit log, export |
 
-These accounts are created the **first time** the app starts. Set their starting passwords as environment variables before that first run: `VOTESAATHI_RO_PASSWORD`, `VOTESAATHI_PO_PASSWORD` and `VOTESAATHI_OBSERVER_PASSWORD`. Any you leave unset get a random password that is printed **once** in the start-up log (look for `Starting password for officer`). Change them any time from *Election office → Change password*.
+These accounts are created the **first time** the app starts with an empty database. `VOTESAATHI_RO_PASSWORD`, `VOTESAATHI_PO_PASSWORD` and `VOTESAATHI_OBSERVER_PASSWORD` set their starting passwords, but **only at that moment**: setting or changing them later has no effect on existing accounts. Any left unset get a random password that is printed **once** in the start-up log (look for `Starting password for officer`). On Render, open the service's **Logs** and widen the time range past the default *Last hour* to find that first start. Change passwords any time from *Election office → Change password*.
 
 Officer and voter sign-ins are stored in the database (only a hash of each token), so restarting the app does not sign anyone out. Officer sessions last 8 hours, voter sessions 15 minutes and OTPs 5 minutes; expired ones are deleted every 10 minutes.
 
@@ -278,17 +281,17 @@ The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./
 
 ## REST API
 
-**Public**: `GET /api/captcha`, `/api/stats`, `/api/elections`, `/api/elections/{id}`, `/api/elections/{id}/results`, `/api/elections/{id}/forecast`, `/api/elections/{id}/summary?lang=hi&ai=true`, `/api/elections/{id}/constituencies/{cid}/summary`, `/api/map/{id}`, `/api/ledger`, `/api/ledger/blocks?after=0&size=1000`, `/api/ledger/receipt/{code}`, `/api/receipts/{code}`, `/api/bulletin`, `/api/audit/verify`, `/api/features`, `/api/i18n/hi`; `POST /api/chat {question, lang}`, `/api/booth`, `/api/voter-slip`, `/api/registrations` (optional `photo`, `faceDescriptor`).
+**Public**: `GET /api/captcha`, `/api/stats`, `/api/elections`, `/api/elections/{id}`, `/api/elections/{id}/results`, `/api/elections/{id}/forecast`, `/api/elections/{id}/summary?lang=hi&ai=true`, `/api/elections/{id}/constituencies/{cid}/summary`, `/api/map/{id}`, `/api/ledger`, `/api/ledger/blocks?after=0&size=1000`, `/api/ledger/receipt/{code}`, `/api/receipts/{code}`, `/api/bulletin`, `/api/audit/verify`, `/api/features`, `/api/i18n/hi`, `/api/demo/voters`, `/api/registrations/{ref}`; `POST /api/chat {question, lang}`, `/api/booth`, `/api/voter-slip`, `/api/registrations` (optional `photo`, `faceDescriptor`).
 
-**Voter** (header `X-Voter-Token`): `POST /api/auth/otp` → `/api/auth/verify` → `GET /api/voter/session` → `POST /api/voter/face {descriptor}` or `/api/voter/face/skip` → `POST /api/vote`.
+**Voter** (header `X-Voter-Token`): `POST /api/auth/otp` → `/api/auth/verify` → `GET /api/voter/session` → `POST /api/voter/face {descriptor}` or `/api/voter/face/skip` → `POST /api/vote`, `POST /api/voter/logout`.
 
 **Booth device**: `POST /api/booth-sync {kitId, votes[{id, epic, candidateIndex, castAt}], signature}` where `signature = HMAC-SHA256(kit secret, kitId + "\n" + "id|epic|candidateIndex|castAt" per vote, joined by "\n")`.
 
-**Officer** (header `X-Officer-Token`): `POST /api/office/login`, `GET /api/office/dashboard?election=VS`, `/api/office/fraud?election=VS&includeTest=true`, `/api/office/duplicates`, `/api/office/booth-kits`, `POST /api/office/booth-kits {electionId, acId, booth}`, `/api/office/booth-kits/{id}/revoke`, `POST /api/office/import/{voters|candidates}?commit=false` (multipart `file`), `GET /api/office/import/{kind}/template`, `POST /api/office/elections/{id}/poll {open}`, `/schedule {start, end}`, `/simulate`, `GET /api/office/elections/{id}/results.csv`, `POST /api/office/registrations/{ref}/approve` or `/reject`, `GET`/`POST /api/office/translations`.
+**Officer** (header `X-Officer-Token`): `POST /api/office/login`, `/api/office/logout`, `/api/office/password {current, next}`, `GET /api/office/me`, `/api/office/dashboard?election=VS`, `/api/office/fraud?election=VS&includeTest=true`, `/api/office/duplicates`, `/api/office/booth-kits`, `POST /api/office/booth-kits {electionId, acId, booth}`, `/api/office/booth-kits/{id}/revoke`, `POST /api/office/import/{voters|candidates}?commit=false` (multipart `file`), `GET /api/office/import/{kind}/template`, `POST /api/office/elections/{id}/poll {open}`, `/schedule {start, end}`, `/simulate`, `GET /api/office/elections/{id}/results.csv`, `POST /api/office/registrations/{ref}/approve` or `/reject`, `GET`/`POST /api/office/translations`.
 
 ## Testing and CI
 
-`mvnw.cmd test` runs 38 tests: the voting flow, roles and lockout, Hindi text (including the accessibility strings the voice reader speaks), the AI client, and every feature (ledger tampering, signed and repeated booth uploads, double votes, xlsx/csv import, duplicate detection, the face check, fraud alerts, map, forecast, chatbot, summaries, and the ML service with and without it running). The ML service has its own Python tests in `ml/tests`.
+`.\mvnw.cmd test` (or `./mvnw test`) runs 38 tests: the voting flow, roles and lockout, Hindi text (including the accessibility strings the voice reader speaks), the AI client, and every feature (ledger tampering, signed and repeated booth uploads, double votes, xlsx/csv import, duplicate detection, the face check, fraud alerts, map, forecast, chatbot, summaries, and the ML service with and without it running). The ML service has its own Python tests in `ml/tests`.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request: build and tests on H2, the same tests against a PostgreSQL service, the Python ML tests, and both Docker image builds.
 

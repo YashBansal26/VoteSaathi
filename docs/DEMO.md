@@ -1,12 +1,12 @@
 # VoteSaathi: 2-minute demo script
 
-A script for recording a short walkthrough video (for a portfolio, LinkedIn post or interview). A silent 34-second preview is in [`demo.gif`](demo.gif).
+A script for showing VoteSaathi to someone live (an interview, a class or a review). A silent 34-second preview is in [`demo.gif`](demo.gif).
 
-**Before you record**
+**Before you start**
 * Start the app with `.\start.ps1` and the ML service with `cd ml; .venv\Scripts\python -m uvicorn votesaathi_ml.api:app --port 8001`.
 * Open http://localhost:8080 in Chrome or Edge (both include a Hindi voice for the audio ballot), at 1280×720 or full screen, zoom 100%.
 * In **Election office** (as `returning`), click *Simulate 60 voters* once so the turnout chart and fraud alerts have data.
-* Record with **Win + Alt + R** (Xbox Game Bar) or Clipchamp's screen recorder. Turn system sound on so the voice ballot is heard.
+* Turn system sound on so the voice ballot is heard.
 
 | Time | On screen | What to say |
 |---|---|---|
@@ -18,6 +18,6 @@ A script for recording a short walkthrough video (for a portfolio, LinkedIn post
 | 1:15–1:30 | **Verify receipt** → paste the code → *Check the whole ledger in my browser* | "Every vote is a block in a public hash-chained ledger. Anyone can recheck the whole chain in their browser, without seeing who voted for whom." |
 | 1:30–1:45 | **Election office** → turnout prediction, then *Fraud alerts* | "Officers get a live turnout prediction, using a gradient-boosting model trained on real 2019 and 2024 Lok Sabha data, and fraud alerts from an Isolation Forest that scores every vote, alongside rule-based checks." |
 | 1:45–1:55 | **Results** / **Live map**; click **Help** and ask "वोट कैसे दें?" | "Results open when the poll closes, with a plain-language summary. The help chatbot uses Google Gemini and answers in Hindi or English." |
-| 1:55–2:00 | Back to **Home** | "It runs with Docker or on Render. The code is on GitHub. Thanks for watching." |
+| 1:55–2:00 | Back to **Home** | "It runs with Docker or on Render. The code is on GitHub. Thank you." |
 
-**Tips:** keep the mouse still while the voice reads; cut pauses in Clipchamp; add captions, since many people watch muted. If you upload the video to YouTube or LinkedIn, put the link at the top of the README next to the GIF.
+**Tips:** keep the mouse still while the voice reads, and if the live site has been idle, open it a minute early so it is awake.
