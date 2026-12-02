@@ -619,5 +619,19 @@
  "ML prior: {p}% (range {a}–{b}%), used while little of the poll has passed.": "ML अनुमान: {p}% (दायरा {a}–{b}%), जब तक मतदान का कम समय बीता है तब तक इस्तेमाल होता है।",
  "The machine-learning model ({m}) also scored the real votes.": "मशीन लर्निंग मॉडल ({m}) ने भी असली वोटों की जाँच की।",
  "Machine-learning service is off; the rules above still run.": "मशीन लर्निंग सेवा बंद है; ऊपर के नियम फिर भी चलते हैं।",
- "Unusual votes found by the ML model": "ML मॉडल को असामान्य वोट मिले"
+ "Unusual votes found by the ML model": "ML मॉडल को असामान्य वोट मिले",
+ "Read this page aloud": "यह पेज पढ़कर सुनाएँ",
+ "High contrast": "हाई कॉन्ट्रास्ट",
+ "High contrast on": "हाई कॉन्ट्रास्ट चालू",
+ "High contrast off": "हाई कॉन्ट्रास्ट बंद",
+ "Larger text": "बड़ा टेक्स्ट",
+ "Voice: {l}": "आवाज़: {l}",
+ "Speed: {s}": "गति: {s}",
+ "Slow": "धीमी",
+ "Normal": "सामान्य",
+ "Fast": "तेज़",
+ "Read again": "फिर से सुनें",
+ "This device has no Hindi voice installed, so the ballot is read in English. Chrome and Edge include Hindi voices.": "इस डिवाइस में हिंदी आवाज़ इंस्टॉल नहीं है, इसलिए मतपत्र अंग्रेज़ी में पढ़ा जा रहा है। Chrome और Edge में हिंदी आवाज़ें मिलती हैं।",
+ "This device has no Hindi voice installed. Chrome and Edge include Hindi voices.": "इस डिवाइस में हिंदी आवाज़ इंस्टॉल नहीं है। Chrome और Edge में हिंदी आवाज़ें मिलती हैं।",
+ "Keyboard: number keys or the up and down arrows to hear a candidate, Enter to vote for them, R to repeat the list, H for help, Esc to stop.": "कीबोर्ड: उम्मीदवार सुनने के लिए नंबर कुंजी या ऊपर-नीचे तीर दबाएँ, उन्हें वोट देने के लिए Enter, सूची दोबारा सुनने के लिए R, मदद के लिए H, और रोकने के लिए Esc दबाएँ।"
 }

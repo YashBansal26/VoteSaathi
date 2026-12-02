@@ -1,7 +1,8 @@
 # Runs VoteSaathi with PostgreSQL:  docker compose up --build   then open http://localhost:8080
 # Put secrets in a .env file next to this one (it is git-ignored), for example:
 #   POSTGRES_PASSWORD=choose-a-strong-password
-#   OPENAI_API_KEY=sk-...            (optional, for the AI chatbot and summaries)
+#   GEMINI_API_KEY=...               (optional, free; for the AI chatbot and summaries)
+#   OPENAI_API_KEY=sk-...            (optional, used if Gemini is not set or fails)
 #   VOTESAATHI_RO_PASSWORD=...        (starting password for the returning officer)
 services:
   db:
@@ -37,6 +38,7 @@ services:
       DB_URL: jdbc:postgresql://db:5432/votesaathi
       DB_USERNAME: votesaathi
       DB_PASSWORD: ${POSTGRES_PASSWORD}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       VOTESAATHI_ML_URL: http://ml:8001
       VOTESAATHI_RO_PASSWORD: ${VOTESAATHI_RO_PASSWORD:-}

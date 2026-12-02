@@ -1,6 +1,9 @@
 # Render Blueprint: in Render choose New > Blueprint and pick this repository.
-# Creates a Docker web service and a free PostgreSQL database, wired together.
-# Set OPENAI_API_KEY and the officer passwords in the Render dashboard (they are marked sync: false, so they are never in Git).
+# Creates the Java web service, the Python ML service and a free PostgreSQL database.
+# Set GEMINI_API_KEY (free) or OPENAI_API_KEY and the officer passwords in the Render dashboard (they are marked sync: false, so they are never in Git).
+# VOTESAATHI_ML_URL: after the first deploy, paste the ML service's public address (https://votesaathi-ml-....onrender.com).
+# Free services cannot receive Render private-network traffic, so the app reaches the ML service over HTTPS. Until it is set,
+# or while the free ML service is waking up, the app uses its rule-based fraud checks and turnout curve instead.
 services:
   - type: web
     name: votesaathi
@@ -22,6 +25,12 @@ services:
         fromDatabase: { name: votesaathi-db, property: password }
       - key: VOTESAATHI_SHOW_DEMO_OTP
         value: "true"
+      - key: VOTESAATHI_H2_CONSOLE
+        value: "false"
+      - key: VOTESAATHI_ML_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
       - key: OPENAI_API_KEY
         sync: false
       - key: VOTESAATHI_RO_PASSWORD
@@ -30,6 +39,19 @@ services:
         sync: false
       - key: VOTESAATHI_OBSERVER_PASSWORD
         sync: false
+
+  - type: web
+    name: votesaathi-ml
+    runtime: docker
+    plan: free
+    dockerfilePath: ./ml/Dockerfile
+    dockerContext: ./ml
+    buildFilter:
+      paths: ["ml/**"]
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8001"
 
 databases:
   - name: votesaathi-db

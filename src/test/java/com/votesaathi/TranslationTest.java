@@ -49,6 +49,18 @@ class TranslationTest {
     }
 
     @Test
+    void accessibilityControlsHaveHindi() throws Exception {
+        // The voice reader speaks these in Hindi, so a missing entry would be read out in English.
+        mvc.perform(get("/api/i18n/hi")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.translations['High contrast']").value("हाई कॉन्ट्रास्ट"))
+            .andExpect(jsonPath("$.translations['Read this page aloud']").value("यह पेज पढ़कर सुनाएँ"))
+            .andExpect(jsonPath("$.translations['Voice: {l}']").value("आवाज़: {l}"))
+            .andExpect(jsonPath("$.translations['Speed: {s}']").value("गति: {s}"))
+            .andExpect(jsonPath("$.translations['Number {i}. {n}, {p}, symbol {s}.']").exists())
+            .andExpect(jsonPath("$.translations['Audio ballot. {e}. {c}.']").exists());
+    }
+
+    @Test
     void officersCanCorrectAndRestoreHindi() throws Exception {
         String ro = officer("returning", "ro-test-pass"), obs = officer("observer", "ob-test-pass");
         mvc.perform(get("/api/office/translations").header("X-Officer-Token", obs)).andExpect(status().isOk())

@@ -1,19 +1,51 @@
+# Build output
 target/
+out/
+build/
+*.class
+hs_err_pid*.log
+replay_pid*.log
+
+# Local data and database backups (never commit)
 data/
+data-backup-*/
+*.mv.db
+*.lock.db
+*.trace.db
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Logs and temp files
 *.log
+*.tmp
+*.bak
+*.orig
+
+# IDEs and OS
 .idea/
 .vscode/
 .classpath
 .project
 .settings/
-data-backup-*/
-.env
-.env.*
-!.env.example
+.factorypath
 *.iml
 .DS_Store
 Thumbs.db
-ml/.venv/
+desktop.ini
+
+# Python
+.venv/
+venv/
+env/
 __pycache__/
+*.py[cod]
 .ipynb_checkpoints/
 .pytest_cache/
+.coverage
+htmlcov/
+
+# Claude Code local settings
+.claude/settings.local.json

@@ -6,11 +6,13 @@ A working prototype of a digital voting system modelled on the Indian election p
 
 > **Prototype only.** Every voter, party, candidate, booth and constituency is fictional sample data, and candidate photos are placeholders. This project is not affiliated with the Election Commission of India and must not be used for a real election.
 
-![Home page](docs/screenshots/home.png)
+![Demo: voting, the audio ballot in Hindi, high contrast, ledger, results and the election office](docs/demo.gif)
+
+*A 34-second tour. For a narrated walkthrough, follow the [2-minute demo script](docs/DEMO.md).*
 
 ## Contents
 
-[Features](#features) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Run it](#run-it) · [Databases](#databases) · [Docker](#docker) · [Deploy online](#deploy-online) · [AI features](#ai-features-optional) · [Officer accounts](#officer-accounts-and-roles) · [Try the demo](#try-the-demo) · [Machine learning](#machine-learning) · [REST API](#rest-api) · [Testing and CI](#testing-and-ci)
+[Features](#features) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Run it](#run-it) · [Databases](#databases) · [Docker](#docker) · [Deploy online](#deploy-online) · [Machine learning](#machine-learning) · [AI features](#ai-features-optional) · [Face match](#face-match-settings) · [Officer accounts](#officer-accounts-and-roles) · [Real OTPs](#sending-real-otps-sms-or-email) · [Hindi and English](#hindi-and-english) · [Try the demo](#try-the-demo) · [REST API](#rest-api) · [Testing and CI](#testing-and-ci) · [License](#license)
 
 ## Features
 
@@ -23,7 +25,7 @@ A working prototype of a digital voting system modelled on the Indian election p
 | **Face match at login** | Voters who registered a photo look at the camera before the ballot opens. The face is turned into 128 numbers **in the browser** (face-api.js); the camera picture never leaves the device, and the server compares the numbers with the registered ones. 3 tries, then in-person voting |
 | **EVM-style ballot** | Party symbols, NOTA, a VVPAT slip for 7 seconds and a receipt code. **Audio ballot** for blind voters (number keys + Enter) |
 | **Offline booth mode** | A presiding officer downloads a booth kit (roll + ballot + secret key). The booth device works with no internet; votes upload later, **signed with HMAC-SHA256**, safe to resend, and refused if the elector already voted elsewhere or the time is outside polling hours |
-| **Help chatbot** | Answers voter questions in **Hindi, English or Hinglish** from a built-in FAQ plus live election status. With an OpenAI key it answers more naturally; without one it still works fully offline |
+| **Help chatbot** | Answers voter questions in **Hindi, English or Hinglish** from a built-in FAQ plus live election status. With a Gemini (free) or OpenAI key it answers more naturally; without one it still works fully offline |
 
 **Transparency and integrity**
 
@@ -55,7 +57,7 @@ A working prototype of a digital voting system modelled on the Indian election p
 | **Live turnout tracker** | Hourly votes and cumulative turnout per constituency |
 | **Results** | Sealed until the poll closes; vote shares, winners, margins, CSV download |
 | **Hindi and English** | Every screen in both languages, offline (no translation service). Officers can correct any Hindi wording |
-| **Accessibility** | Screen-reader labels, larger text, dark and light themes |
+| **Accessibility** | **Audio ballot** that reads every candidate, party and symbol aloud in **Hindi or English** (browser speech, nothing sent to a server; three speeds; number keys or arrows, Enter to vote). **Read this page aloud** button on every screen, **high-contrast mode**, text up to 150%, screen-reader labels, dark and light themes |
 
 ## Screenshots
 
@@ -64,6 +66,7 @@ A working prototype of a digital voting system modelled on the Indian election p
 | ![Public vote ledger checked in the browser](docs/screenshots/ledger.png) **Vote ledger**, re-checked in the browser | ![Live results map](docs/screenshots/map.png) **Live results map** |
 | ![Results with summary and turnout prediction](docs/screenshots/results.png) **Results**, plain-language summary and turnout prediction | ![Election office tools](docs/screenshots/office.png) **Election office**: fraud alerts, duplicates, booth kits, import |
 | ![Offline booth mode](docs/screenshots/booth-mode.png) **Offline booth mode** | ![Help chatbot in Hindi](docs/screenshots/chatbot.png) **Help chatbot** in Hindi |
+| ![Audio ballot with voice controls](docs/screenshots/audio-ballot.png) **Audio ballot**: voice, speed, keyboard voting | ![High-contrast mode in Hindi](docs/screenshots/high-contrast-hindi.png) **High contrast**, in Hindi |
 
 ## Architecture
 
@@ -81,7 +84,7 @@ flowchart LR
     R["Spring Data JPA"]
   end
   DB[("H2 file DB (default)<br/>or PostgreSQL / MySQL")]
-  OAI["OpenAI API<br/>(optional)"]
+  OAI["Gemini or OpenAI API<br/>(optional)"]
   ML["Python ML service<br/>(optional, ml/)"]
   SMS["Twilio / Fast2SMS / SMTP<br/>(optional)"]
   UI -- JSON over HTTPS --> API --> S --> R --> DB
@@ -120,14 +123,17 @@ ml/             Python ML service (FastAPI + scikit-learn), see ml/README.md
 
 You need **JDK 17 or newer**. Maven is optional because the Maven wrapper is included.
 
-```
-mvnw.cmd spring-boot:run        (Windows)
-./mvnw spring-boot:run          (macOS / Linux)
+```powershell
+.\mvnw.cmd spring-boot:run       # Windows
 ```
 
-On Windows you can instead run `.\start.ps1`, which picks up `OPENAI_API_KEY` from your user environment and applies the socket fix below.
+```bash
+./mvnw spring-boot:run           # macOS / Linux
+```
 
-Then open **http://localhost:8080**. Run the tests with `mvnw.cmd test`.
+On Windows you can instead run `.\start.ps1`, which picks up `GEMINI_API_KEY` and `OPENAI_API_KEY` from your user environment and applies the socket fix below.
+
+Then open **http://localhost:8080**. Run the tests with `.\mvnw.cmd test` (or `./mvnw test`).
 
 Data is saved in `./data/` (H2 file database). Delete the `data` folder to start fresh. Data from older versions is upgraded automatically on start; votes cast before the vote ledger existed become its first blocks.
 
@@ -139,7 +145,7 @@ Data is saved in `./data/` (H2 file database). Delete the `data` folder to start
 H2 is the default, so a plain `mvnw spring-boot:run` keeps working with the existing `data` folder. For PostgreSQL or MySQL, choose a Spring profile and give the connection **as environment variables** (never in a file in Git):
 
 PowerShell:
-```
+```powershell
 $env:SPRING_PROFILES_ACTIVE="postgres"      # or mysql
 $env:DB_URL="jdbc:postgresql://localhost:5432/votesaathi"
 $env:DB_USERNAME="votesaathi"
@@ -153,8 +159,9 @@ $env:DB_PASSWORD="your-password"
 
 `docker-compose.yml` runs the app with PostgreSQL. Create a `.env` file next to it (it is git-ignored):
 
-```
+```dotenv
 POSTGRES_PASSWORD=choose-a-strong-password
+GEMINI_API_KEY=            # optional, free AI key
 OPENAI_API_KEY=            # optional
 VOTESAATHI_RO_PASSWORD=    # starting officer passwords; unset ones are generated and printed in the log
 VOTESAATHI_PO_PASSWORD=
@@ -167,16 +174,17 @@ then `docker compose up --build` and open http://localhost:8080. The `Dockerfile
 
 The repository is ready for **Render** (free) or **Railway**. Each needs your own account; nothing secret is stored in the repository.
 
-**Render (free web service + free PostgreSQL)**
+**Render (free: Java app + Python ML service + PostgreSQL)**
 1. Push this repository to GitHub.
-2. In Render: **New → Blueprint**, pick the repository. `render.yaml` creates the web service (from the `Dockerfile`) and a PostgreSQL database and connects them.
-3. When asked, fill in `OPENAI_API_KEY` (optional) and the three officer passwords (`VOTESAATHI_RO_PASSWORD`, `VOTESAATHI_PO_PASSWORD`, `VOTESAATHI_OBSERVER_PASSWORD`). Choose strong ones: the site is public.
-4. Open the `onrender.com` address once the deploy finishes. Free services sleep after 15 minutes without visitors (the first visit then takes about a minute), and Render's free PostgreSQL databases expire after 30 days unless upgraded.
+2. In Render: **New → Blueprint**, pick the repository. `render.yaml` creates three things: the `votesaathi` web service (from the `Dockerfile`), the `votesaathi-ml` service (from `ml/Dockerfile`) and a PostgreSQL database, already connected to the app.
+3. When asked, fill in `GEMINI_API_KEY` (free) or `OPENAI_API_KEY` (optional) and the three officer passwords (`VOTESAATHI_RO_PASSWORD`, `VOTESAATHI_PO_PASSWORD`, `VOTESAATHI_OBSERVER_PASSWORD`). Choose strong ones: the site is public. Leave `VOTESAATHI_ML_URL` empty for now.
+4. When the deploy finishes, open the `votesaathi-ml` service, copy its address (`https://votesaathi-ml-….onrender.com`), paste it as `VOTESAATHI_ML_URL` in the `votesaathi` service's **Environment** tab and save (the app redeploys). Free Render services cannot talk over Render's private network, so the app reaches the ML service over HTTPS.
+5. Open the `votesaathi` `onrender.com` address. Free services sleep after 15 minutes without visitors (the first visit then takes about a minute; the ML service wakes separately, and until it answers the app uses its built-in rules). Render's free PostgreSQL databases expire after 30 days unless upgraded.
 
 **Railway**
 1. **New Project → Deploy from GitHub repo**. `railway.json` tells it to use the `Dockerfile`.
 2. Add a **PostgreSQL** service to the project.
-3. In the app's *Variables*: `SPRING_PROFILES_ACTIVE=postgres`, `DB_URL=jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}`, `DB_USERNAME=${{Postgres.PGUSER}}`, `DB_PASSWORD=${{Postgres.PGPASSWORD}}`, the officer passwords and optionally `OPENAI_API_KEY`.
+3. In the app's *Variables*: `SPRING_PROFILES_ACTIVE=postgres`, `DB_URL=jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}`, `DB_USERNAME=${{Postgres.PGUSER}}`, `DB_PASSWORD=${{Postgres.PGPASSWORD}}`, the officer passwords and optionally `GEMINI_API_KEY` or `OPENAI_API_KEY`.
 4. *Settings → Networking → Generate domain*.
 
 HTTPS is provided by both hosts, which the camera (face check), the Web Crypto ledger check and offline booth mode need.
@@ -192,14 +200,17 @@ If the service is not running, both features quietly use the rules alone. See [m
 
 ## AI features (optional)
 
-The help chatbot and the plain-language summaries can use the OpenAI API for more natural answers. Set the key **only as an environment variable**, never in a file:
+The help chatbot and the plain-language summaries can use **Google Gemini** (free tier, key from [aistudio.google.com/apikey](https://aistudio.google.com/apikey)) or the **OpenAI API** for more natural answers. Set keys **only as environment variables**, never in a file:
 
-```
-setx OPENAI_API_KEY "sk-..."        (Windows, then open a new terminal)
-export OPENAI_API_KEY=sk-...        (macOS / Linux)
+```powershell
+setx GEMINI_API_KEY "your-key"      # Windows, then open a new terminal
 ```
 
-Optional: `OPENAI_MODEL` (default `gpt-4o-mini`). Without a key everything still works with the built-in answers. EPIC numbers, phone numbers, email addresses and OTPs are removed from anything sent, the AI is told never to recommend a candidate, summaries are generated only when someone presses *Explain in simpler words (AI)*, and answers are cached. The start-up log shows `AI features: OpenAI (...)` or `off`.
+```bash
+export GEMINI_API_KEY=your-key      # macOS / Linux
+```
+
+`OPENAI_API_KEY` works the same way. When both are set, Gemini is tried first and OpenAI is used if Gemini fails (for example after hitting the free-tier rate limit). Optional: `GEMINI_MODEL` (default `gemini-flash-lite-latest`, an alias Google keeps pointing at a current free model), `OPENAI_MODEL` (default `gpt-4o-mini`). Without a key everything still works with the built-in answers. EPIC numbers, phone numbers, email addresses and OTPs are removed from anything sent, the AI is told never to recommend a candidate, summaries are generated only when someone presses *Explain in simpler words (AI)*, and answers are cached. The start-up log shows `AI features: Gemini (...)`, `OpenAI (...)` or `off`.
 
 ## Face match settings
 
@@ -243,8 +254,9 @@ The **हिं / EN** button switches language. Hindi works fully offline: no t
 2. **Verify receipt**: enter the code to see its ledger block, then *Check the whole ledger in my browser*.
 3. **Register** a new voter with a photo (camera or file), approve it as `returning` in **Election office**, then vote with the new EPIC to try the face check.
 4. **Election office** as `returning` (password from the start-up log or `VOTESAATHI_RO_PASSWORD`): *Simulate 60 voters*, look at the turnout prediction and the fraud alerts (tick *Include test votes*), scan for duplicate electors, import the electors template, download a booth kit and open **booth mode**. Turn off Wi-Fi to see it work offline, vote, then turn Wi-Fi on and watch the votes upload.
-5. **Close** the Vidhan Sabha poll, then open **Results** (summary in plain words) and **Live map** (leading parties).
-6. Click **Help** (bottom right) and ask "वोट कैसे दें?" or "booth kahan hai".
+5. **Accessibility**: on the ballot, click *Audio ballot*, then press `1`–`9` or the arrow keys to hear each candidate and Enter to vote; switch *Voice* to हिंदी and change the speed. Try the ◐ (high contrast), **A+** (text size) and speaker (read this page aloud) buttons at the top.
+6. **Close** the Vidhan Sabha poll, then open **Results** (summary in plain words) and **Live map** (leading parties).
+7. Click **Help** (bottom right) and ask "वोट कैसे दें?" or "booth kahan hai".
 
 Sample electors:
 
@@ -274,7 +286,7 @@ The H2 console is at http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./
 
 ## Testing and CI
 
-`mvnw.cmd test` runs 31 tests: the voting flow, roles and lockout, Hindi text, and every feature (ledger tampering, signed and repeated booth uploads, double votes, xlsx/csv import, duplicate detection, the face check, fraud alerts, map, forecast, chatbot, summaries, and the ML service with and without it running). The ML service has its own Python tests in `ml/tests`.
+`mvnw.cmd test` runs 38 tests: the voting flow, roles and lockout, Hindi text (including the accessibility strings the voice reader speaks), the AI client, and every feature (ledger tampering, signed and repeated booth uploads, double votes, xlsx/csv import, duplicate detection, the face check, fraud alerts, map, forecast, chatbot, summaries, and the ML service with and without it running). The ML service has its own Python tests in `ml/tests`.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request: build and tests on H2, the same tests against a PostgreSQL service, the Python ML tests, and both Docker image builds.
 

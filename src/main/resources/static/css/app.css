@@ -242,3 +242,33 @@ code.hash{font-size:12px;word-break:break-all;background:var(--card2);padding:2p
 .links{justify-content:safe center}
 @media(max-width:1440px){.links a{padding:8px 9px;font-size:15px}.nav{gap:10px}}
 @media(max-width:1180px){.brand span{display:none}}
+
+/* v4: accessibility: read-aloud and high-contrast buttons, voice controls on the ballot */
+#readpg.on,#hc.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.voicebar{margin-top:6px}
+/* High contrast: black and white with yellow for actions and focus (WCAG AAA ratios), no gradients or shadows. Overrides both themes. */
+:root[data-contrast=high]{--bg:#000;--card:#000;--card2:#000;--line:#fff;--ink:#fff;--mute:#fff;--inp:#000;--acc:#ffe600;--pri:#ffe600;--pri2:#ffe600;
+ --saf:#ffe600;--grn:#7dff7d;--red:#ff8a8a;--ind1:#000;--ind2:#000;--glow:transparent;--putty:#fff;--putty2:#000;--evmink:#000;color-scheme:dark}
+:root[data-contrast=high] *,:root[data-contrast=high] *::before,:root[data-contrast=high] *::after{background-image:none!important;box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important}
+:root[data-contrast=high] body{background:#000;color:#fff}
+:root[data-contrast=high] .hero{background:#000!important;color:#fff!important}
+:root[data-contrast=high] .topbar{background:#000!important;border-bottom:2px solid #fff}:root[data-contrast=high] .foot{background:#000!important;border-top:2px solid #fff}
+:root[data-contrast=high] .card{background:#000!important;color:#fff!important;border:2px solid #fff}
+:root[data-contrast=high] .hero p.lede,:root[data-contrast=high] .note,:root[data-contrast=high] small{color:#fff!important}
+:root[data-contrast=high] a{color:#ffe600;text-decoration:underline;text-underline-offset:3px}
+:root[data-contrast=high] .btn,:root[data-contrast=high] .links a[aria-current=page],:root[data-contrast=high] #big.on,:root[data-contrast=high] #hc.on,:root[data-contrast=high] #readpg.on{background:#ffe600!important;color:#000!important;border:2px solid #ffe600;text-decoration:none}
+:root[data-contrast=high] .btn.ghost{background:#000!important;color:#ffe600!important;border:2px solid #ffe600}
+:root[data-contrast=high] .iconbtn,:root[data-contrast=high] input,:root[data-contrast=high] select,:root[data-contrast=high] textarea{background:#000;color:#fff;border:2px solid #fff}
+:root[data-contrast=high] .pill{background:#000!important;color:#fff!important;border:2px solid #fff}
+:root[data-contrast=high] .err{color:#ff8a8a!important}
+:root[data-contrast=high] :focus-visible{outline:4px solid #ffe600!important;outline-offset:3px}
+:root[data-contrast=high] .cand{background:#fff;color:#000;border:2px solid #000}
+:root[data-contrast=high] .cand .nm small{color:#000}
+:root[data-contrast=high] .cand.hl{outline:5px solid #ffe600;outline-offset:2px}
+:root[data-contrast=high] .toast{background:#ffe600;color:#000}
+:root[data-contrast=high] .vbtn{background:#0033cc!important;border:3px solid #000}:root[data-contrast=high] .vbtn:disabled{background:#666!important}
+:root[data-contrast=high] .evm{border:3px solid #fff}
+:root[data-contrast=high] .steps li{border:2px solid #fff;color:#fff}:root[data-contrast=high] .steps li.on{background:#ffe600;color:#000;border-color:#ffe600}:root[data-contrast=high] .steps li.done{color:#7dff7d;border-color:#7dff7d}
+/* five header tools: keep every nav link visible on a 1280px laptop */
+@media(min-width:861px){.tools{gap:4px}.tools .iconbtn{width:38px;height:38px}.links a{padding:8px 9px}.nav{gap:10px}}
+@media(min-width:861px) and (max-width:1340px){.brand span{display:none}}

@@ -116,8 +116,26 @@ async function renderHome(){
 function steps(on){return'<ol class="steps" aria-label="'+t('Progress')+'">'+['Identify','OTP','Election','Ballot','VVPAT','Receipt'].map((l,i)=>`<li class="${i===on?'on':i<on?'done':''}" ${i===on?'aria-current="step"':''}>${i<on?'✓ ':''}${i+1}. ${t(l)}</li>`).join('')+'</ol>'}
 function voterStrip(v){return`<div class="card vstrip"><div><b>${t('Voter')}</b>${esc(v.name)}</div><div><b>${t('EPIC no.')}</b>${esc(v.epicMasked)}</div><div><b>${t('Assembly constituency')}</b>${esc(v.assembly)}</div><div><b>${t('Polling station')}</b>${esc(v.pollingStation)} · ${t('Part {n}',{n:v.partNo})}</div></div>`}
 let audio={on:false,sel:-1,cands:[]};
-function speak(txt){try{const s=window.speechSynthesis;if(!s)return;s.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang=I18N.locale;u.rate=.95;s.speak(u)}catch(e){}}
-function candSpeech(k,i){return k.party.code==='NOTA'?t('Number {i}. None of the above.',{i:i+1}):t('Number {i}. {n}, {p}, symbol {s}.',{i:i+1,n:k.name,p:t(k.party.name),s:t(SYMNAME[k.party.symbol])})}
+/* ---- voice reader (browser speech synthesis, Hindi and English; nothing leaves the device) ----
+   The reading language can differ from the screen language. If Hindi is chosen but the device has no Hindi voice,
+   the English text is read instead, because an English voice reading Devanagari says nothing useful. */
+const RATES=[[.75,'Slow'],[.95,'Normal'],[1.2,'Fast']];
+const VOICE={lang:store.get('vs-voice')||'',rate:[0,1,2].includes(+store.get('vs-rate'))&&store.get('vs-rate')!==null?+store.get('vs-rate'):1};
+function voices(){try{return speechSynthesis.getVoices()}catch(e){return[]}}
+function findVoice(l){const all=voices(),low=v=>v.lang.toLowerCase().replace('_','-');return l==='hi'?all.find(v=>low(v).startsWith('hi')):(all.find(v=>low(v)==='en-in')||all.find(v=>low(v).startsWith('en')))}
+function wantVoice(){return VOICE.lang||I18N.lang}
+function noHindiVoice(){return wantVoice()==='hi'&&voices().length>0&&!findVoice('hi')}
+function sayLang(){return noHindiVoice()?'en':wantVoice()}
+function ts(s,v){return I18N.tIn(sayLang(),s,v)}
+function chunks(txt){const out=[];for(const part of String(txt).split(/(?<=[.!?।])\s+|\n+/)){const p=part.trim();if(!p)continue;if(out.length&&(out[out.length-1]+' '+p).length<180)out[out.length-1]+=' '+p;else out.push(p)}return out}
+function speak(txt,lang){try{const s=window.speechSynthesis;if(!s)return;s.cancel();const l=lang||sayLang(),v=findVoice(l);
+ for(const c of chunks(txt)){const u=new SpeechSynthesisUtterance(c);u.lang=l==='hi'?'hi-IN':'en-IN';if(v)u.voice=v;u.rate=RATES[VOICE.rate][0];s.speak(u)}}catch(e){}}
+function hush(){try{speechSynthesis.cancel()}catch(e){}}
+try{speechSynthesis.getVoices();speechSynthesis.addEventListener('voiceschanged',()=>{if(current==='vote'&&vs.step==='ballot'&&audio.on)renderVote()})}catch(e){}
+function candSpeech(k,i,tr=t){return k.party.code==='NOTA'?tr('Number {i}. None of the above.',{i:i+1}):tr('Number {i}. {n}, {p}, symbol {s}.',{i:i+1,n:k.name,p:tr(k.party.name),s:tr(SYMNAME[k.party.symbol])})}
+const candSay=(k,i)=>candSpeech(k,i,ts);
+function readBallot(){const c=vs.cons;speak(ts('Audio ballot. {e}. {c}.',{e:vs.election.name,c:c.name})+' '+c.candidates.map(candSay).join(' ')+' '+ts('Press a number to choose, then Enter to vote.'))}
+const BALLOT_HELP='Keyboard: number keys or the up and down arrows to hear a candidate, Enter to vote for them, R to repeat the list, H for help, Esc to stop.';
 async function renderVote(){
  if(vs.step==='login'){
   let sample=[];try{sample=await api('/demo/voters')}catch(e){}
@@ -155,21 +173,27 @@ async function renderVote(){
   <div class="egrid">${vs.ballots.map(b=>`<article class="card ecard"><div class="ehead"><span class="etype">${esc(t(b.typeLabel))}</span>${b.voted?`<span class="pill open">✓ ${t('Voted')}</span>`:pill(b.status)}</div><h3>${esc(b.electionName)}</h3><p class="note">${esc(b.constituencyNumber)} · ${esc(b.constituencyName)}</p><p class="sched">${fmtT(b.start)} – ${fmtT(b.end)}</p>
    <div class="row">${b.status==='OPEN'&&!b.voted?`<button class="btn" data-go="${b.electionId}">${t('Open ballot')}</button>`:''}<a class="btn ghost sm" href="#candidates" data-ce="${b.electionId}" data-cc="${b.constituencyId}">${t('Know your candidates')}</a></div></article>`).join('')}</div>
   <div class="row"><button class="btn ghost" id="out">${t('Sign out')}</button></div></div></div></section>`;
-  V.querySelectorAll('[data-go]').forEach(b=>b.onclick=async()=>{const d=await api('/elections/'+b.dataset.go),opt=vs.ballots.find(x=>x.electionId===b.dataset.go);vs.election=d.election;vs.cons=d.constituencies.find(c=>c.id===opt.constituencyId);vs.step='ballot';vs.choice=undefined;audio={on:false,sel:-1,cands:vs.cons.candidates};renderVote()});
+  V.querySelectorAll('[data-go]').forEach(b=>b.onclick=async()=>{const d=await api('/elections/'+b.dataset.go),opt=vs.ballots.find(x=>x.electionId===b.dataset.go);vs.election=d.election;vs.cons=d.constituencies.find(c=>c.id===opt.constituencyId);vs.step='ballot';vs.choice=undefined;audio={on:store.get('vs-audio')==='1',sel:-1,cands:vs.cons.candidates};if(audio.on&&wantVoice()==='hi')await I18N.ensureHi();renderVote();if(audio.on)readBallot()});
   V.querySelectorAll('[data-ce]').forEach(a=>a.onclick=()=>{sel.cands=a.dataset.ce;sel.candC=a.dataset.cc});
   $('#out').onclick=async()=>{try{await api('/voter/logout',{body:{}})}catch(e){}vs={step:'login'};renderVote()};
  }else if(vs.step==='ballot'||vs.step==='vvpat'){
   const c=vs.cons;
   V.innerHTML=`<section class="band"><div class="wrap">${steps(vs.step==='ballot'?3:4)}${voterStrip(vs.voter)}<div class="sec"><h2>${esc(vs.election.name)}</h2><p class="lede" style="margin:0">${t('Press the blue button next to your choice')}</p><p class="note">${t('Like a real EVM, one press casts your vote immediately. Check the VVPAT slip on the right.')}</p>
   <div class="row" style="margin-top:6px"><button class="btn ghost sm" id="aud" aria-pressed="${audio.on}">${ic('audio',18)} ${t(audio.on?'Audio ballot on':'Audio ballot')}</button><a class="btn ghost sm" href="#candidates" id="kyc">${t('Know your candidates')}</a></div>
-  <p class="note" id="audhelp" ${audio.on?'':'hidden'}>${t('Keyboard: press a number to hear a candidate, Enter to vote for them, R to repeat the list, Esc to stop.')}</p>
+  <div class="row voicebar" ${audio.on?'':'hidden'}><button class="btn ghost sm" id="vlang" type="button">${t('Voice: {l}',{l:wantVoice()==='hi'?'हिंदी':'English'})}</button><button class="btn ghost sm" id="vrate" type="button">${t('Speed: {s}',{s:t(RATES[VOICE.rate][1])})}</button><button class="btn ghost sm" id="vagain" type="button">${t('Read again')}</button></div>
+  ${audio.on&&noHindiVoice()?`<p class="note warnt">${t('This device has no Hindi voice installed, so the ballot is read in English. Chrome and Edge include Hindi voices.')}</p>`:''}
+  <p class="note" id="audhelp" ${audio.on?'':'hidden'}>${t(BALLOT_HELP)}</p>
   <p class="err" id="e" role="alert"></p>
   <div class="booth"><div class="evm" role="group" aria-label="${t('Ballot unit')} · ${esc(c.name)}"><div class="evmtop"><span>${t('Ballot unit')} · ${c.number} ${esc(c.name)}</span><span><i class="lamp ${vs.step==='ballot'?'g':''}"></i>${t('Ready')}</span></div>
   ${c.candidates.map((k,i)=>{const nota=k.party.code==='NOTA';return`<div class="cand ${audio.sel===i?'hl':''}" id="cand-${i}"><span class="sn" aria-hidden="true">${i+1}</span><span class="nm" aria-hidden="true">${nota?'NOTA':esc(k.name)}<small>${esc(t(k.party.name))}</small></span><span class="sym" aria-hidden="true">${SYM[k.party.symbol]||''}</span><i class="lamp ${vs.choice===i?'r':''}" aria-hidden="true"></i><button class="vbtn" data-i="${i}" aria-label="${esc(candSpeech(k,i))} ${t('Press to vote.')}" ${vs.step!=='ballot'?'disabled':''}></button></div>`}).join('')}</div>
   <div class="vvpat" aria-live="polite">VVPAT<div class="glass"><div class="slip" id="slip"></div></div><div class="count" id="cnt"></div></div></div></div></div></section>`;
   V.querySelectorAll('.vbtn').forEach(b=>b.onclick=()=>cast(+b.dataset.i));
   $('#kyc').onclick=()=>{sel.cands=vs.election.id;sel.candC=c.id};
-  $('#aud').onclick=()=>{audio.on=!audio.on;if(audio.on){speak(t('Audio ballot. {e}. {c}.',{e:vs.election.name,c:c.name})+' '+c.candidates.map(candSpeech).join(' ')+' '+t('Press a number to choose, then Enter to vote.'))}else{try{speechSynthesis.cancel()}catch(e){}}renderVote()};
+  $('#aud').onclick=async()=>{audio.on=!audio.on;store.set('vs-audio',audio.on?'1':'0');if(audio.on){if(wantVoice()==='hi')await I18N.ensureHi();readBallot()}else hush();renderVote();$('#aud').focus()};
+  const vbtn=(id,fn)=>{const b=$(id);if(b)b.onclick=async()=>{await fn();renderVote();$(id).focus()}};
+  vbtn('#vlang',async()=>{VOICE.lang=wantVoice()==='hi'?'en':'hi';store.set('vs-voice',VOICE.lang);if(VOICE.lang==='hi')await I18N.ensureHi();speak(ts('Voice: {l}',{l:sayLang()==='hi'?'हिंदी':'English'}))});
+  vbtn('#vrate',()=>{VOICE.rate=(VOICE.rate+1)%RATES.length;store.set('vs-rate',VOICE.rate);speak(ts('Speed: {s}',{s:ts(RATES[VOICE.rate][1])}))});
+  vbtn('#vagain',()=>readBallot());
  }else if(vs.step==='done'){
   const r=vs.result,left=(vs.ballots||[]).filter(b=>b.status==='OPEN'&&!b.voted&&b.electionId!==r.electionId).length;
   V.innerHTML=`<section class="auth band"><div class="wrap">${steps(6)}<div class="grid"><div><h1>${t('Your vote has been recorded')}</h1><p class="lede">${t('Thank you, {n}. Keep this receipt code. It proves your vote was counted in {c}, without revealing who you voted for.',{n:esc(vs.voter.name.split(' ')[0]),c:esc(r.constituencyName)})}</p>
@@ -186,7 +210,7 @@ async function cast(i){
  if(vs.step!=='ballot')return;vs.step='casting';
  let r;try{r=await api('/vote',{body:{voterToken:vs.token,electionId:vs.election.id,candidateIndex:i}})}catch(x){vs.step='ballot';showErr('#e',x);if(audio.on)speak(tErr(x.message));if(x.status===401||x.status===409)setTimeout(()=>{vs.step=x.status===401?'login':'choose';renderVote()},2500);return}
  beep();vs.choice=i;vs.step='vvpat';vs.result=r;audio.sel=-1;renderVote();
- const k=vs.cons.candidates[i];if(audio.on)setTimeout(()=>speak(t('Vote recorded for')+' '+candSpeech(k,i)),1300);
+ const k=vs.cons.candidates[i];if(audio.on)setTimeout(()=>speak(ts('Vote recorded for')+' '+candSay(k,i)),1300);
  const sl=$('#slip');sl.innerHTML=`<b>${r.serial}</b><br>${esc(r.candidate)}<div class="sym">${SYM[r.symbol]||''}</div>${esc(t(r.party))}`;
  requestAnimationFrame(()=>requestAnimationFrame(()=>sl.classList.add('in')));
  let s=7;const tick=()=>{const el=$('#cnt');if(!el)return;if(s>0){el.textContent=t('Slip visible for {s}s',{s});s--;setTimeout(tick,1000)}else{sl.classList.add('out');el.textContent=t('Slip dropped into the sealed box');setTimeout(()=>{if(vs.step==='vvpat'){vs.step='done';const b=(vs.ballots||[]).find(x=>x.electionId===r.electionId);if(b)b.voted=true;renderVote()}},1200)}};tick();
@@ -194,10 +218,15 @@ async function cast(i){
 document.addEventListener('keydown',e=>{
  if(current!=='vote'||vs.step!=='ballot'||!vs.cons||e.target.matches('input,textarea,select'))return;
  const c=vs.cons.candidates;
- if(/^[1-9]$/.test(e.key)){const i=+e.key-1;if(i>=c.length)return;e.preventDefault();audio.sel=i;V.querySelectorAll('.cand').forEach((r,j)=>r.classList.toggle('hl',j===i));$('#cand-'+i).querySelector('.vbtn').focus();const msg=candSpeech(c[i],i)+' '+t('Press Enter to vote, or another number.');announce(msg);if(audio.on)speak(msg)}
+ if(e.ctrlKey||e.altKey||e.metaKey)return;
+ const pick=i=>{audio.sel=i;V.querySelectorAll('.cand').forEach((r,j)=>r.classList.toggle('hl',j===i));$('#cand-'+i).querySelector('.vbtn').focus();
+  announce(candSpeech(c[i],i)+' '+t('Press Enter to vote, or another number.'));if(audio.on)speak(candSay(c[i],i)+' '+ts('Press Enter to vote, or another number.'))};
+ if(/^[1-9]$/.test(e.key)){const i=+e.key-1;if(i>=c.length)return;e.preventDefault();pick(i)}
+ else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=c.length,d=e.key==='ArrowDown'?1:n-1;pick(audio.sel<0?(d===1?0:n-1):(audio.sel+d)%n)}
  else if(e.key==='Enter'&&audio.sel>=0){e.preventDefault();cast(audio.sel)}
- else if((e.key==='r'||e.key==='R')&&audio.on){e.preventDefault();speak(c.map(candSpeech).join(' '))}
- else if(e.key==='Escape'){try{speechSynthesis.cancel()}catch(x){}}
+ else if(e.key==='r'||e.key==='R'){e.preventDefault();readBallot()}
+ else if(e.key==='h'||e.key==='H'){e.preventDefault();announce(t(BALLOT_HELP));speak(ts(BALLOT_HELP))}
+ else if(e.key==='Escape')hush();
 });
 
 /* ---- candidates ---- */
@@ -409,14 +438,26 @@ function drawTr(){
 /* ---- shell ---- */
 const NAV=[['home','Home'],['vote','Vote'],['candidates','Candidates'],['booth','Find booth'],['register','Register'],['verify','Verify receipt'],['results','Results'],['map','Live map'],['office','Election office']];
 const R={home:renderHome,vote:renderVote,candidates:renderCandidates,booth:renderBooth,register:renderRegister,verify:renderVerify,results:renderResults,office:renderOffice};
-const ZOOM=[1,1.15,1.3];let zi=0;
+const ZOOM=[1,1.15,1.3,1.5];let zi=0;
 function applyZoom(){document.documentElement.style.setProperty('--zoom',ZOOM[zi]);$('#big').setAttribute('aria-label',t('Text size {p}%',{p:Math.round(ZOOM[zi]*100)}));$('#big').classList.toggle('on',zi>0)}
+function applyContrast(){const on=document.documentElement.dataset.contrast==='high',b=$('#hc');b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',t('High contrast'));b.title=t('High contrast');b.classList.toggle('on',on)}
+/* Reads the visible text of the current page aloud, in the screen language. Press again to stop. */
+let readTimer=0;
+function readPage(){const b=$('#readpg');let busy=false;try{busy=speechSynthesis.speaking}catch(e){return}
+ const idle=()=>{clearInterval(readTimer);b.classList.remove('on');b.setAttribute('aria-pressed','false')};
+ if(busy){hush();idle();return}
+ const txt=[...V.querySelectorAll('h1,h2,h3,p,li,label,th,td,button,a.btn')].filter(e=>e.offsetParent&&!e.closest('[aria-hidden=true]')&&!e.parentElement.closest('p,li,label,td,th,button')).map(e=>(e.innerText.trim()||e.getAttribute('aria-label')||'').trim()).filter(Boolean).join('.\n');
+ const l=I18N.lang==='hi'&&voices().length&&!findVoice('hi')?'en':I18N.lang;
+ if(l!==I18N.lang)toast(t('This device has no Hindi voice installed. Chrome and Edge include Hindi voices.'));
+ speak(txt,l);b.classList.add('on');b.setAttribute('aria-pressed','true');clearInterval(readTimer);
+ readTimer=setInterval(()=>{let s=false;try{s=speechSynthesis.speaking||speechSynthesis.pending}catch(e){}if(!s)idle()},500)}
 function chrome(k){
  $('#links').innerHTML=NAV.map(([id,l])=>`<a href="#${id}" ${id===k?'aria-current="page"':''}>${t(l)}</a>`).join('');
  if(window.VSX&&VSX.chrome)VSX.chrome();
  $('#lang').textContent=I18N.lang==='hi'?'EN':'हिं';$('#lang').setAttribute('aria-label',I18N.lang==='hi'?'Switch to English':'हिंदी में देखें');
  const dark=document.documentElement.dataset.theme!=='light';$('#theme').innerHTML=`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${IC[dark?'sun':'moon']}</svg>`;$('#theme').setAttribute('aria-label',t(dark?'Switch to light theme':'Switch to dark theme'));
- applyZoom();
+ applyZoom();applyContrast();
+ $('#readpg').setAttribute('aria-label',t('Read this page aloud'));$('#readpg').title=t('Read this page aloud');$('#big').title=t('Larger text');
  $('#foot-text').textContent=t('A prototype that digitises the Indian voting process: registration, identity checks, EVM-style ballot, VVPAT slip, verifiable receipts and results.');
  $('#foot-fine').textContent=t('All voters, parties, candidates and constituencies are fictional sample data. Not affiliated with the Election Commission of India. Not for use in a real election.');
  document.title=t((NAV.find(n=>n[0]===k)||NAV[0])[1])+' · VoteSaathi';
@@ -427,12 +468,16 @@ window.VSApp={api,t,tErr,esc,$,V,ic,IC,toast,announce,fmtT,fmtD,nf,pc,money,SYM,
 async function route(){const h=location.hash.slice(1),k=R[h]?h:'home',changed=k!==current;current=k;chrome(k);
  if(k==='vote'&&(vs.step==='vvpat'||vs.step==='casting'))return;
  try{await R[k]();if(changed){window.scrollTo(0,0);V.focus({preventScroll:true});announce(document.title)}}catch(x){V.innerHTML=`<section class="band"><div class="wrap"><div class="card"><h2>${t('Something went wrong')}</h2><p class="err">${esc(tErr(x.message))}</p><p class="note">${t('Make sure the Java server is running (mvnw spring-boot:run) and open http://localhost:8080.')}</p></div></div></section>`}}
-$('#lang').onclick=async()=>{await I18N.setLang(I18N.lang==='hi'?'en':'hi');store.set('vs-lang',I18N.lang);if(current==='vote'&&['ballot','vvpat','casting'].includes(vs.step))chrome(current);else route()};
+$('#lang').onclick=async()=>{await I18N.setLang(I18N.lang==='hi'?'en':'hi');store.set('vs-lang',I18N.lang);if(current==='vote'&&['vvpat','casting'].includes(vs.step))chrome(current);else if(current==='vote'&&vs.step==='ballot'){chrome(current);renderVote()}else route()};
 $('#theme').onclick=()=>{const n=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=n;store.set('vs-theme',n);chrome(current)};
+$('#hc').onclick=()=>{const on=document.documentElement.dataset.contrast!=='high';if(on)document.documentElement.dataset.contrast='high';else delete document.documentElement.dataset.contrast;store.set('vs-contrast',on?'1':'0');applyContrast();announce(t(on?'High contrast on':'High contrast off'))};
+$('#readpg').onclick=readPage;
+addEventListener('hashchange',()=>{if($('#readpg').classList.contains('on'))readPage()});
 $('#big').onclick=()=>{zi=(zi+1)%ZOOM.length;store.set('vs-zoom',zi);applyZoom();announce($('#big').getAttribute('aria-label'))};
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
 (async()=>{
  const th=(store.get('vs-theme')||store.get('cmv-theme'));if(th)document.documentElement.dataset.theme=th;
+ if(store.get('vs-contrast')==='1')document.documentElement.dataset.contrast='high';
  zi=+((store.get('vs-zoom')||store.get('cmv-zoom'))||0)%ZOOM.length;
  await I18N.setLang((store.get('vs-lang')||store.get('cmv-lang'))||'en');
  try{await loadElections()}catch(e){}
